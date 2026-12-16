@@ -1,0 +1,8 @@
+{
+  "required": true,
+  "plugin": "com.corne.mirage.ScannerMixinPlugin",
+  "package": "com.corne.mirage.scanner.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": ["MultiPlayerGameModeMixin", "StructureTemplateManagerMixin", "TrialEventsMixin"],
+  "injectors": { "defaultRequire": 1 }
+}

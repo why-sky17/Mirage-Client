@@ -1,0 +1,12 @@
+    // Before 26.3 the local player's view getters ignore the render fraction.
+    // The second rotation is normal movement. Leave carts, sleeping and camera flips alone.
+    @org.spongepowered.asm.mixin.injection.ModifyArgs(
+        method = "@METHOD@", at = @At(value = "INVOKE", ordinal = 1,
+        target = "Lnet/minecraft/client/Camera;setRotation(FF)V"))
+    private void mirage$interpolateView(org.spongepowered.asm.mixin.injection.invoke.arg.Args args,
+            @PARAMS@float partial) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null || mc.getCameraEntity() != mc.player || mc.player.isPassenger()
+                || mc.player.isSleeping() || Freecam.active()) return;
+        com.corne.mirage.feature.Combat.interpolateView(mc.player, args, partial);
+    }

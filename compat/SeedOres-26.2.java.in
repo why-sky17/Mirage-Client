@@ -1,0 +1,670 @@
+package com.corne.skybase.seed;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+
+import com.corne.skybase.OreScan;
+import com.corne.skybase.SeedWorld;
+
+import it.unimi.dsi.fastutil.ints.IntArraySet;
+import it.unimi.dsi.fastutil.ints.IntSet;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
+import net.minecraft.core.HolderSet;
+import net.minecraft.core.Registry;
+import net.minecraft.core.SectionPos;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.level.biome.FeatureSorter;
+import net.minecraft.world.level.chunk.ChunkAccess;
+import net.minecraft.world.level.chunk.LevelChunkSection;
+import net.minecraft.world.level.chunk.PalettedContainerFactory;
+import net.minecraft.world.level.chunk.ProtoChunk;
+import net.minecraft.world.level.chunk.UpgradeData;
+import net.minecraft.core.QuartPos;
+import net.minecraft.world.level.biome.BiomeGenerationSettings;
+import net.minecraft.world.level.biome.BiomeManager;
+import net.minecraft.world.level.chunk.CarvingMask;
+import net.minecraft.world.level.levelgen.LegacyRandomSource;
+import net.minecraft.world.level.levelgen.NoiseChunk;
+import net.minecraft.world.level.levelgen.RandomSupport;
+import net.minecraft.world.level.levelgen.carver.CarvingContext;
+import net.minecraft.world.level.levelgen.carver.ConfiguredWorldCarver;
+import net.minecraft.world.level.chunk.status.ChunkStatus;
+import net.minecraft.world.level.StructureManager;
+import net.minecraft.world.level.levelgen.GenerationStep;
+import net.minecraft.world.level.levelgen.RandomSupport;
+import net.minecraft.world.level.levelgen.WorldGenerationContext;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.WorldgenRandom;
+import net.minecraft.world.level.levelgen.XoroshiroRandomSource;
+import net.minecraft.world.level.levelgen.blending.Blender;
+import net.minecraft.world.level.levelgen.feature.Feature;
+import net.minecraft.world.level.levelgen.placement.PlacedFeature;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.levelgen.Heightmap;
+
+/**
+ * Ore positions from the seed alone, by running vanilla's real decoration step.
+ *
+ * <h2>The request this answers</h2>
+ *
+ * <p><i>"make it have a NEVER TRUST toggle for seedray, which relies COMPLETELY on the seed,
+ * and never adjusts ever again. even if you mine blocks, or place them, it will still point
+ * exactly where the seed should point to."</i>
+ *
+ * <p>So this never looks at a loaded chunk. It reports where ore <b>generated</b>, which is
+ * what a seed can know, and it is unmoved by anything done to the world since. That is the
+ * point: the reaction-based scanner is exact about <em>now</em> and goes blind past render
+ * distance, and this one is exact about <em>generation</em> and reaches as far as you ask.
+ *
+ * <h2>Nothing here is approximated</h2>
+ *
+ * <p>The project notes are blunt about this - <i>"Either run the real decoration step or do not
+ * ship it"</i> - because a guessed biome filter or feature index gives positions that look
+ * plausible and are wrong, and on camera that means digging and finding nothing. So the loop
+ * below is vanilla's {@code ChunkGenerator.applyBiomeDecoration}, read out of the jar and
+ * replicated instruction for instruction:
+ *
+ * <ol>
+ * <li>the origin is {@code SectionPos.of(chunkPos, minSectionY).origin()},</li>
+ * <li>{@code decorationSeed = random.setDecorationSeed(seed, origin.x, origin.z)},</li>
+ * <li>the biome set is collected from the <b>3x3</b> chunks around it and intersected with
+ *     {@code biomeSource.possibleBiomes()},</li>
+ * <li>per step, the feature indices are the <b>global</b> ones from
+ *     {@link FeatureSorter#buildFeaturesPerStep} - not the biome-local index - gathered into a
+ *     set and <b>sorted</b>,</li>
+ * <li>and each gets {@code random.setFeatureSeed(decorationSeed, index, step)} before placing.</li>
+ * </ol>
+ *
+ * <p>Point 4 is the one that would have been wrong if guessed. The feature seed derives from a
+ * feature's position in a flat, sorted, cross-biome list, so reading it from the real registry
+ * is the only way to get it right.
+ *
+ * <h2>Why non-ore features are skipped and why that is safe</h2>
+ *
+ * <p>{@code setFeatureSeed} resets the random completely from {@code (decorationSeed, index,
+ * step)}, so what an earlier feature did cannot influence a later one. Skipping the trees means
+ * the ores still land exactly where they would have. The seed is still advanced for every index,
+ * because the index is read from the list either way - only the placement call is skipped.
+ *
+ * <p>What counts as an ore feature is asked of the data, not hard-coded: a {@link PlacedFeature}
+ * qualifies when any {@code ConfiguredFeature} in it is {@link Feature#ORE} or
+ * {@link Feature#SCATTERED_ORE}.
+ *
+ * <h2>Writes are bucketed by target chunk</h2>
+ *
+ * <p>Decoration seeded in one chunk routinely writes into the next - that is why veins look
+ * continuous across a border. So a chunk's ore is the union of what <b>nine</b> origins wrote
+ * into it, and this class sweeps origins and files each write under the chunk it landed in. A
+ * chunk is only finished once all nine of its origins have run.
+ *
+ * <h2>What it does not do, stated plainly</h2>
+ *
+ * <p><b>Carvers do run</b>, since {@link #carve}. They were the last gap and worth 4 to 7 points
+ * of precision - the offline diff went 92% to 99% - because they fix two things at once: ore in
+ * rock a cave removed, and ore vanilla <em>discarded</em> for air exposure beside that cave,
+ * which an uncarved world can never discard because nothing underground is ever air-exposed.
+ *
+ * <p><b>Structures do not generate.</b> {@code generateStructures=false}, so rock a mineshaft or
+ * a stronghold corridor removed is still full of predicted ore here. The consequence is
+ * one-directional: that ore is a <b>false positive</b>, never a miss. {@link SeedProof} measures
+ * exactly how often against real loaded chunks, so the number shown in the menu is a measurement
+ * and not a promise.
+ *
+ * <p><b>Structure terrain adaptation does not run</b> either ({@code generateStructures} is off),
+ * so ground a village flattened is predicted unflattened. That only moves surface-level ore.
+ */
+public final class SeedOres {
+
+	/** How many chunks of generated terrain to keep. A sliding window, not a world. */
+	private int terrainWindow = 96;
+
+	private final SeedWorld world;
+
+	private GenLevel level;
+	private StructureManager structures;
+	private WorldGenerationContext genContext;
+	private PalettedContainerFactory palettes;
+	private Registry<Biome> biomeRegistry;
+	private List<FeatureSorter.StepFeatureData> featuresPerStep;
+	private Set<Holder<Biome>> possible;
+
+	/** Finished ore, per chunk. Small - positions and states only - so it is kept. */
+	private final Map<Long, List<GenLevel.Placed>> oresByChunk = new ConcurrentHashMap<>();
+
+	/** Origins already decorated, so no origin is ever run twice. */
+	private final Set<Long> doneOrigins = ConcurrentHashMap.newKeySet();
+
+	/** Terrain, least-recently-used first. Access order, so eviction follows the sweep. */
+	private final LinkedHashMap<Long, ProtoChunk> terrain =
+			new LinkedHashMap<>(128, 0.75F, true);
+
+	/**
+	 * Run <em>every</em> feature, not only the ore ones. <b>On by default, and measured.</b>
+	 *
+	 * <p>Skipping the non-ore features is tempting and nearly free, because {@code setFeatureSeed}
+	 * resets the random per feature so the ores still get the right seeds. It is also wrong, and
+	 * the headless check says by how much: against full decoration, ores-only invented 50 ore
+	 * blocks and missed 20 out of 2616 - a 2.7% error, all of it from features that change the
+	 * stone before or after the ore step. A geode, a lake or a dripstone cluster replaces the
+	 * rock an ore would have gone into, and ores-only never sees that happen.
+	 *
+	 * <p>2.7% of markers being wrong is the thing this mode exists to avoid, and full decoration
+	 * only costs about twice the time, which is paid once per chunk off-thread. So the default is
+	 * vanilla's complete decoration pass and the prediction is literally vanilla's own output.
+	 *
+	 * <p>The flag stays because turning it off is the differential in {@link SeedProof}: the two
+	 * passes may disagree about <em>whether</em> ore is somewhere, but they must never disagree
+	 * about <em>which</em> ore is at a shared position. That is the feature-index invariant, and
+	 * it is the one bug here that would otherwise be completely silent.
+	 */
+	private boolean placeEverything = true;
+
+	public SeedOres(SeedWorld world) {
+		this.world = world;
+	}
+
+	void placeEverything(boolean all) {
+		this.placeEverything = all;
+	}
+
+	private boolean biomeCheck = true;
+
+	void biomeCheck(boolean on) {
+		this.biomeCheck = on;
+	}
+
+	/** Diagnostics, so "no ore here" can be told apart from "nothing ran". */
+	private int attempted;
+	private int placed;
+	private int failed;
+	private int biomesSeen;
+	private int carved;
+	private Exception lastError;
+
+	public String diagnostics() {
+		return "biomes=" + biomesSeen + " carved=" + carved
+				+ " featuresAttempted=" + attempted + " placed=" + placed
+				+ " failed=" + failed
+				+ (lastError == null ? "" : " firstError=" + lastError);
+	}
+
+	/** What the generated terrain actually looks like, so "no ore" can be traced to "no rock". */
+	public String terrainSample(int cx, int cz) {
+		ProtoChunk chunk = terrain.get(ChunkPos.pack(cx, cz));
+		if (chunk == null) {
+			return "no terrain cached for " + cx + ", " + cz;
+		}
+		StringBuilder sb = new StringBuilder("terrain at " + cx + "," + cz + ":");
+		for (int y : new int[] {-60, -32, -8, 0, 16, 48, 64, 100}) {
+			sb.append(' ').append(y).append('=')
+					.append(net.minecraft.core.registries.BuiltInRegistries.BLOCK
+							.getKey(chunk.getBlockState(new BlockPos((cx << 4) + 8, y, (cz << 4) + 8))
+									.getBlock()).getPath());
+		}
+		return sb.toString();
+	}
+
+	/**
+	 * How much of the predicted surface agrees with the real one - the precondition on every
+	 * ore number beside it, since a generator reproducing a different world makes the rest
+	 * meaningless.
+	 *
+	 * <h2>What this used to do, and why it cried wolf</h2>
+	 *
+	 * <p>It asked {@code getBaseHeight} for a noise column and compared that against the first
+	 * solid block in the real chunk. That is wrong in three directions at once, and all three
+	 * push the same way. The generator's base height is <em>bare noise</em>: no trees, no water,
+	 * no carving. The real world has all three sitting on top of it. So the check read a forest
+	 * as a 10-block error, an ocean as an 18-block one and a ravine as a hole - and then printed
+	 * <b>"wrong seed?"</b> at a seed that was right. Walking a hundred blocks moved it from 57%
+	 * to 82% with the seed, the world and the session unchanged, which is the one thing a
+	 * measurement must never do. The same disguise as the stale-predictions bug: a confident
+	 * number, wrong for a reason nowhere near where it is displayed.
+	 *
+	 * <p>So it compares like with like - the first solid block from the top of the <em>decorated
+	 * prediction</em> against the first solid block from the top of the real chunk. Trees are on
+	 * both sides, water is skipped on both sides, carving is on both sides.
+	 *
+	 * <p>Synchronized because {@link #terrain} is an access-ordered LRU, which <em>writes</em> on
+	 * every {@code get}, and the worker thread is generating into it.
+	 */
+	public synchronized SeedProof.Terrain terrainMatch(LevelChunk real) {
+		ChunkPos pos = real.getPos();
+		ProtoChunk predicted = terrain.get(ChunkPos.pack(pos.x(), pos.z()));
+		if (predicted == null) {
+			// Not predicted yet, or evicted. Nothing to say - and saying nothing is the right
+			// answer, because scoring an unpredicted chunk as a mismatch is how this went
+			// wrong the first time.
+			return new SeedProof.Terrain(0, 0);
+		}
+		int bottom = real.getMinY();
+		int columns = 0;
+		int close = 0;
+		BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
+		// Every fourth column: 16 a chunk, not 256.
+		for (int dx = 0; dx < 16; dx += 4) {
+			for (int dz = 0; dz < 16; dz += 4) {
+				int wx = (pos.x() << 4) + dx;
+				int wz = (pos.z() << 4) + dz;
+				// Start from the heightmap the server already sent. Scanning 384 blocks for
+				// every column, every few seconds, reads as the game hanging - it did once.
+				int from = Math.min(real.getMaxY(),
+						real.getHeight(Heightmap.Types.MOTION_BLOCKING, dx, dz) + 1);
+				int there = solidTop(real, cursor, wx, wz, from, bottom);
+				if (there == Integer.MIN_VALUE) {
+					continue;
+				}
+				// Bounded the same way on the predicted side. Predicted terrain further than
+				// this above the real surface is a mismatch whatever the exact figure, so the
+				// clamp can never turn a disagreement into an agreement.
+				int here = solidTop(predicted, cursor, wx, wz,
+						Math.min(real.getMaxY(), there + 16), bottom);
+				columns++;
+				if (here != Integer.MIN_VALUE && Math.abs(here - there) <= 4) {
+					close++;
+				}
+			}
+		}
+		return new SeedProof.Terrain(columns, close);
+	}
+
+	/**
+	 * The decorated prediction for one chunk, or null once it has been evicted.
+	 *
+	 * <p>For {@code dev/WorldDiff}, which checks the surface comparison above against a saved
+	 * world. Synchronized for the same reason {@link #terrainMatch} is.
+	 */
+	public synchronized ProtoChunk terrainAt(int cx, int cz) {
+		return terrain.get(ChunkPos.pack(cx, cz));
+	}
+
+	/** First block from {@code from} downwards that is neither air nor fluid. */
+	private static int solidTop(BlockGetter chunk, BlockPos.MutableBlockPos cursor,
+			int wx, int wz, int from, int bottom) {
+		for (int y = from; y >= bottom; y--) {
+			BlockState state = chunk.getBlockState(cursor.set(wx, y, wz));
+			if (!state.isAir() && state.getFluidState().isEmpty()) {
+				return y;
+			}
+		}
+		return Integer.MIN_VALUE;
+	}
+
+	private void ensureSetUp() {
+		if (level != null) {
+			return;
+		}
+		palettes = PalettedContainerFactory.create(world.registryAccess());
+		biomeRegistry = world.registryAccess().lookupOrThrow(Registries.BIOME);
+		level = new GenLevel(world.seed(), world.registryAccess(), world.generator(),
+				world.heights(), world.randomState().sampler());
+		// generateStructures = false: this predicts ore, and structure pieces would need a
+		// StructureCheck with a world folder behind it. With it off, Beardifier short-circuits
+		// on an empty start list and never touches the null check below it.
+		structures = new StructureManager(level, new WorldOptions(world.seed(), false, false), null);
+		genContext = new WorldGenerationContext(world.generator(), world.heights());
+		possible = new HashSet<>(world.generator().getBiomeSource().possibleBiomes());
+		// The same call vanilla makes in the ChunkGenerator constructor, with the same
+		// arguments - List.copyOf(possibleBiomes()), the biome's own feature lists, true.
+		featuresPerStep = FeatureSorter.buildFeaturesPerStep(
+				List.copyOf(world.generator().getBiomeSource().possibleBiomes()),
+				holder -> holder.value().getGenerationSettings().features(),
+				true);
+	}
+
+	/** Ore predicted for a chunk, or null when it has not been worked out yet. */
+	public List<GenLevel.Placed> oresIn(int cx, int cz) {
+		return oresByChunk.get(ChunkPos.pack(cx, cz));
+	}
+
+	public boolean hasChunk(int cx, int cz) {
+		return oresByChunk.containsKey(ChunkPos.pack(cx, cz));
+	}
+
+	/**
+	 * Is this exact position one the seed says holds ore?
+	 *
+	 * <p>Asked when the player breaks a block, so that digging to a marker clears it <b>whether
+	 * or not the ore was really there</b>. A prediction that turns out to be wrong is the one
+	 * you most want gone - you have just dug to it and seen for yourself - and keying the
+	 * forget-rule on "was the broken block ore" left precisely those markers un-clearable.
+	 *
+	 * <p>A linear walk of the chunk's list, which is a few hundred entries at worst and runs
+	 * once per block the player breaks. Indexing it would cost memory on every chunk to save
+	 * microseconds on an action that happens a few times a second.
+	 */
+	public boolean predictsOreAt(BlockPos pos) {
+		List<GenLevel.Placed> here = oresByChunk.get(
+				ChunkPos.pack(pos.getX() >> 4, pos.getZ() >> 4));
+		if (here == null) {
+			return false;
+		}
+		for (GenLevel.Placed p : here) {
+			if (p.pos().equals(pos)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	public int chunksDone() {
+		return oresByChunk.size();
+	}
+
+	public void clear() {
+		oresByChunk.clear();
+		doneOrigins.clear();
+		terrain.clear();
+		level = null;
+	}
+
+	/**
+	 * Decorate one origin chunk and file its writes. Call this off the client thread.
+	 *
+	 * @return false if this origin was already done
+	 */
+	public synchronized boolean runOrigin(int ox, int oz) {
+		long key = ChunkPos.pack(ox, oz);
+		if (!doneOrigins.add(key)) {
+			return false;
+		}
+		ensureSetUp();
+		ChunkPos origin = new ChunkPos(ox, oz);
+
+		// The 3x3 vanilla would have had in its region, so a vein can overhang as it should.
+		for (int dx = -1; dx <= 1; dx++) {
+			for (int dz = -1; dz <= 1; dz++) {
+				terrainFor(new ChunkPos(ox + dx, oz + dz));
+			}
+		}
+
+		decorate(origin);
+		return true;
+	}
+
+	/**
+	 * Read the finished ore out of a chunk, once every origin that could write into it has run.
+	 *
+	 * <h3>Why this reads the chunk instead of recording the writes</h3>
+	 *
+	 * <p>The first version of this recorded every {@code setBlock} the level received and filed
+	 * the ore ones. It recorded nothing, while vanilla reported placing ore perfectly happily -
+	 * because {@code OreFeature} does not call {@code setBlock} at all. It takes a
+	 * {@code BulkSectionAccess} over the level and writes into {@link LevelChunkSection}s
+	 * directly, for speed. A write-recording level cannot see that, and cannot be made to.
+	 *
+	 * <p>So the chunk itself is the record. That is also the more honest source: it is the same
+	 * data vanilla would hand the server, after all nine origins have contributed, with veins
+	 * that overlap resolved exactly as vanilla resolved them.
+	 */
+	private void finalizeChunk(int cx, int cz) {
+		long key = ChunkPos.pack(cx, cz);
+		if (oresByChunk.containsKey(key)) {
+			return;
+		}
+		ProtoChunk chunk = terrain.get(key);
+		if (chunk == null) {
+			return;
+		}
+		List<GenLevel.Placed> found = new ArrayList<>();
+		LevelChunkSection[] sections = chunk.getSections();
+		int minSection = chunk.getMinSectionY();
+		for (int i = 0; i < sections.length; i++) {
+			LevelChunkSection section = sections[i];
+			if (section == null || section.hasOnlyAir()) {
+				continue;
+			}
+			int baseY = (minSection + i) << 4;
+			for (int y = 0; y < 16; y++) {
+				for (int z = 0; z < 16; z++) {
+					for (int x = 0; x < 16; x++) {
+						var state = section.getBlockState(x, y, z);
+						if (OreScan.keyOf(state.getBlock()) != null) {
+							found.add(new GenLevel.Placed(
+									new BlockPos((cx << 4) + x, baseY + y, (cz << 4) + z), state));
+						}
+					}
+				}
+			}
+		}
+		// Stored even when empty: an answered chunk with no ore must not be asked again.
+		oresByChunk.put(key, found);
+	}
+
+	/**
+	 * Generate every chunk in a radius, in the only order that is safe.
+	 *
+	 * <p>A chunk's ore is the union of what its <b>nine</b> surrounding origins wrote into it, so
+	 * it cannot be read until all nine have run. Sweeping origins row by row means that once row
+	 * <i>r</i> is done, every chunk in row <i>r-1</i> has had all of its origins - so that row is
+	 * final and can be read and dropped. That is what keeps the terrain window to a few rows
+	 * instead of the whole area, which is the difference between tens of megabytes and hundreds.
+	 */
+	public synchronized void generateArea(int cx, int cz, int radius) {
+		ensureSetUp();
+		terrainWindow = Math.max(96, 4 * (2 * radius + 3));
+		for (int oz = cz - radius - 1; oz <= cz + radius + 1; oz++) {
+			for (int ox = cx - radius - 1; ox <= cx + radius + 1; ox++) {
+				runOrigin(ox, oz);
+			}
+			int finished = oz - 1;
+			if (finished >= cz - radius && finished <= cz + radius) {
+				for (int fx = cx - radius; fx <= cx + radius; fx++) {
+					finalizeChunk(fx, finished);
+				}
+			}
+		}
+		for (int fx = cx - radius; fx <= cx + radius; fx++) {
+			finalizeChunk(fx, cz + radius);
+		}
+	}
+
+	/** Noise terrain plus surface rules. Surface matters: it is what makes deepslate deepslate. */
+	private ProtoChunk terrainFor(ChunkPos pos) {
+		ProtoChunk cached = terrain.get(pos.pack());
+		if (cached != null) {
+			return cached;
+		}
+		ProtoChunk proto = new ProtoChunk(pos, UpgradeData.EMPTY, world.heights(), palettes, null);
+		// Biomes BEFORE the chunk is visible to the level. Now that the BiomeManager resolves
+		// through the level the way vanilla does, a chunk published a moment early is a chunk
+		// something can ask biomes of, and ProtoChunk answers that with a hard
+		// "Asking for biomes before we have biomes".
+		proto.fillBiomesFromNoise(world.generator().getBiomeSource(),
+				world.randomState().sampler());
+		// A ProtoChunk carries a status, and vanilla's pipeline advances it at every stage. Doing
+		// the work without advancing it leaves the chunk claiming EMPTY for ever, and the checks
+		// that read it are all phrased as isOrAfter(...) - so they do not return a wrong answer,
+		// they throw. ProtoChunk.getNoiseBiome is gated on exactly this and nothing else.
+		proto.setPersistedStatus(ChunkStatus.BIOMES);
+		level.put(proto);
+		world.generator().fillFromNoise(Blender.empty(), world.randomState(), structures, proto)
+				.join();
+		proto.setPersistedStatus(ChunkStatus.NOISE);
+		// Without this, every ore below y=0 would come out as its stone variant: deepslate is
+		// placed by the overworld's surface rules, not by the noise step.
+		world.generator().buildSurface(proto, genContext, world.randomState(), structures,
+				level.getBiomeManager(), Blender.empty(), possible);
+		carve(proto);
+		proto.setPersistedStatus(ChunkStatus.CARVERS);
+
+		terrain.put(pos.pack(), proto);
+		while (terrain.size() > terrainWindow) {
+			Long oldest = terrain.keySet().iterator().next();
+			terrain.remove(oldest);
+			level.remove(oldest);
+		}
+		return proto;
+	}
+
+	/**
+	 * Vanilla's {@code applyCarvers}, which is the step this mode used to skip.
+	 *
+	 * <h3>Why it is worth the cost</h3>
+	 *
+	 * <p>Skipping carvers was a known, documented, one-directional error, and the measurements
+	 * finally priced it: {@code cave 3% | rock 3%}. Those are the <b>same</b> gap seen twice.
+	 * {@code cave} is ore sitting in rock a cave took away. {@code rock} is subtler and is the
+	 * half that looked like a real bug: half the ore features carry a
+	 * {@code discardChanceOnAirExposure} - {@code ore_diamond_buried} is 1.0, so it places only
+	 * where nothing touches air - and with no caves <em>nothing underground is ever air-exposed</em>,
+	 * so that check never fires and ore vanilla threw away gets kept.
+	 *
+	 * <p>Carving therefore fixes both ends at once: it removes the ore in the cave, and it makes
+	 * the discard rolls come out the way vanilla's did.
+	 *
+	 * <p>Read instruction-for-instruction out of {@code NoiseBasedChunkGenerator.applyCarvers}.
+	 * The parts that would have been guessed wrong:
+	 *
+	 * <ul>
+	 * <li>The neighbourhood is <b>17x17</b> ({@code -8..8}), not 3x3. A cave seeded eight chunks
+	 *     away still reaches in here, which is exactly why caves look continuous.</li>
+	 * <li>The seed is {@code setLargeFeatureSeed(seed + carverIndex, cx, cz)} - a
+	 *     <b>{@code LegacyRandomSource}</b>, not the Xoroshiro one decoration uses, and the index
+	 *     runs over the biome's carver list.</li>
+	 * <li>The carver reads the biome through {@code BiomeManager.withDifferentSource}, pointed
+	 *     straight at the biome source rather than at stored chunk biomes.</li>
+	 * </ul>
+	 *
+	 * <p>The one departure: vanilla asks {@code region.getChunk(...).carverBiome(supplier)} for
+	 * each of the 289 neighbours, which would need 289 generated chunks in the window. That call
+	 * only ever caches the supplier's value on a fresh chunk, so the supplier is evaluated
+	 * directly - the same biome lookup, without having to hold the chunks.
+	 */
+	private void carve(ProtoChunk proto) {
+		ChunkPos pos = proto.getPos();
+		BiomeManager carverBiomes = level.getBiomeManager().withDifferentSource(
+				(x, y, z) -> world.generator().getBiomeSource()
+						.getNoiseBiome(x, y, z, world.randomState().sampler()));
+		WorldgenRandom random =
+				new WorldgenRandom(new LegacyRandomSource(RandomSupport.generateUniqueSeed()));
+
+		// fillFromNoise already built and cached this; carvers need its aquifer so they know
+		// where water and lava sit.
+		NoiseChunk noiseChunk = proto.getOrCreateNoiseChunk(c -> {
+			throw new IllegalStateException("no noise chunk - fillFromNoise must run first");
+		});
+		CarvingContext context = new CarvingContext(world.generator(), world.registryAccess(),
+				proto.getHeightAccessorForGeneration(), noiseChunk, world.randomState(),
+				world.noiseSettings().surfaceRule());
+		CarvingMask mask = proto.getOrCreateCarvingMask();
+
+		for (int dx = -8; dx <= 8; dx++) {
+			for (int dz = -8; dz <= 8; dz++) {
+				ChunkPos at = new ChunkPos(pos.x() + dx, pos.z() + dz);
+				BiomeGenerationSettings settings = world.generator().getBiomeGenerationSettings(
+						world.generator().getBiomeSource().getNoiseBiome(
+								QuartPos.fromBlock(at.getMinBlockX()), 0,
+								QuartPos.fromBlock(at.getMinBlockZ()),
+								world.randomState().sampler()));
+				int index = 0;
+				for (Holder<ConfiguredWorldCarver<?>> holder : settings.getCarvers()) {
+					ConfiguredWorldCarver<?> carver = holder.value();
+					random.setLargeFeatureSeed(world.seed() + index, at.x(), at.z());
+					if (carver.isStartChunk(random)) {
+						carved++;
+						carver.carve(context, proto, carverBiomes::getBiome, random,
+								noiseChunk.aquifer(), at, mask);
+					}
+					index++;
+				}
+			}
+		}
+	}
+
+	/**
+	 * Vanilla's {@code applyBiomeDecoration}, ores only. Every number in here was read from the
+	 * jar's bytecode rather than remembered; see the class note for why that mattered.
+	 */
+	private void decorate(ChunkPos chunkPos) {
+		BlockPos origin = SectionPos.of(chunkPos, level.getMinSectionY()).origin();
+		WorldgenRandom random =
+				new WorldgenRandom(new XoroshiroRandomSource(RandomSupport.generateUniqueSeed()));
+		long decorationSeed = random.setDecorationSeed(world.seed(), origin.getX(),
+				origin.getZ());
+
+		Set<Holder<Biome>> inRange = new HashSet<>();
+		ChunkPos.rangeClosed(chunkPos, 1).forEach(p -> {
+			ChunkAccess chunk = level.chunkAt(p);
+			if (chunk == null) {
+				return;
+			}
+			for (LevelChunkSection section : chunk.getSections()) {
+				section.getBiomes().getAll(inRange::add);
+			}
+		});
+		int beforeRetain = inRange.size();
+		inRange.retainAll(possible);
+		biomesSeen = inRange.size();
+		if (beforeRetain > 0 && inRange.isEmpty()) {
+			// The "one registry set, never two" trap: HolderSet membership is identity-based,
+			// so biomes from a different load silently intersect to nothing.
+			lastError = new IllegalStateException("biome holders do not match possibleBiomes() - "
+					+ beforeRetain + " in chunk, 0 after intersect");
+		}
+
+		int steps = Math.max(GenerationStep.Decoration.values().length, featuresPerStep.size());
+		for (int step = 0; step < steps; step++) {
+			if (step >= featuresPerStep.size()) {
+				continue;
+			}
+			FeatureSorter.StepFeatureData data = featuresPerStep.get(step);
+			IntSet indices = new IntArraySet();
+			for (Holder<Biome> biome : inRange) {
+				List<HolderSet<PlacedFeature>> lists =
+						biome.value().getGenerationSettings().features();
+				if (step >= lists.size()) {
+					continue;
+				}
+				for (Holder<PlacedFeature> holder : lists.get(step)) {
+					indices.add(data.indexMapping().applyAsInt(holder.value()));
+				}
+			}
+			int[] sorted = indices.toIntArray();
+			Arrays.sort(sorted);
+			for (int index : sorted) {
+				// Reset first, always: this is what makes skipping the non-ore features free.
+				random.setFeatureSeed(decorationSeed, index, step);
+				PlacedFeature feature = data.features().get(index);
+				if (!placeEverything && !placesOre(feature)) {
+					continue;
+				}
+				attempted++;
+				try {
+					boolean ok = biomeCheck
+							? feature.placeWithBiomeCheck(level, world.generator(), random, origin)
+							: feature.place(level, world.generator(), random, origin);
+					if (ok) {
+						placed++;
+					}
+				} catch (Exception featureNeededAServer) {
+					// One feature that wanted something only a real ServerLevel has. Losing it
+					// is a gap in one ore type, which SeedProof will show; aborting the chunk
+					// would be a hole in everything. Counted, never swallowed silently: a
+					// predictor that quietly places nothing looks exactly like empty ground.
+					failed++;
+					if (lastError == null) {
+						lastError = featureNeededAServer;
+					}
+				}
+			}
+		}
+	}
+
+	/** Asked of the data, so a new ore in a future version is covered without a code change. */
+	private static boolean placesOre(PlacedFeature feature) {
+		return feature.getFeatures()
+				.anyMatch(cf -> cf.value().feature() == Feature.ORE || cf.value().feature() == Feature.SCATTERED_ORE);
+	}
+}

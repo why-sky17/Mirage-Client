@@ -1,0 +1,17 @@
+plugins { id 'net.fabricmc.fabric-loom-remap' version '1.16.3' }
+version = project.property('betaVersion')
+group = 'com.corne.mirage'
+sourceSets.main.java.srcDirs = ['src']
+sourceSets.main.resources.srcDirs = ['resources']
+dependencies {
+ minecraft 'com.mojang:minecraft:1.21.11'
+ mappings loom.officialMojangMappings()
+ modImplementation 'net.fabricmc:fabric-loader:0.18.5'
+ modImplementation 'net.fabricmc.fabric-api:fabric-api:0.141.4+1.21.11'
+ modCompileOnly files('modmenu.jar')
+}
+tasks.withType(JavaCompile).configureEach {
+ options.release = 21
+ options.encoding = 'UTF-8'
+ options.compilerArgs += ['-Xmaxerrs', '1000']
+}

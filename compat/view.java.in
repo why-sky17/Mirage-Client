@@ -1,0 +1,11 @@
+    private static int viewTick = -1;
+    private static UUID viewPlayer;
+    private static float viewYaw, viewPitch;
+
+    public static void interpolateView(LocalPlayer p, org.spongepowered.asm.mixin.injection.invoke.arg.Args args,
+            float partial) {
+        if (viewTick != p.tickCount || !p.getUUID().equals(viewPlayer) || tracking == null
+                || !Mirage.active(Modules.AIMASSIST)) return;
+        args.set(0, CombatAngles.viewAngle(args.<Float>get(0), viewYaw, partial));
+        args.set(1, CombatAngles.viewAngle(args.<Float>get(1), viewPitch, partial));
+    }

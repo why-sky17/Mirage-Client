@@ -1,0 +1,29 @@
+{
+  "required": true,
+  "package": "com.corne.mirage.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": [
+    "CameraMixin",
+    "ChamsFrameMixin",
+    "ChamsExtractMixin",
+    "ConnectScreenMixin",
+    "EntityHitboxMixin",
+    "EntityRendererMixin",
+    "GameRendererMixin",
+    "HitEffectsMixin",
+    "InventoryScreenAccess",
+    "KeyMappingAccessor",
+    "KeyboardInputMixin",
+    "LevelRendererMixin",
+    "TotemMixin",
+    "TrialLootMixin",
+    "TrialFocusMixin",
+    "LightmapBrightnessMixin",
+    "MeleeHitMixin",
+    "MultiPlayerGameModeMixin",
+    "PingSpoofMixin",
+    "PlayerReachMixin",
+    "VelocityMixin"
+  ],
+  "injectors": { "defaultRequire": 1 }
+}

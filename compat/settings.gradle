@@ -1,0 +1,2 @@
+pluginManagement { resolutionStrategy { eachPlugin { useModule("net.fabricmc:fabric-loom:1.16.3") } }; repositories { maven { url = "https://maven.fabricmc.net/" }; gradlePluginPortal() } }
+rootProject.name = 'mirage'
