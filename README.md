@@ -38,3 +38,7 @@ Only use Mirage on servers where you have permission. Some modules automate acti
 [Open an issue](https://github.com/why-sky17/Mirage-Client/issues/new) with your Minecraft version, other mods, and the steps that led to the problem. If you include logs, remove personal details first.
 
 To build your own copy, see [Building Mirage](BUILDING.md).
+
+## License
+
+Mirage Client is released under the [MIT License](LICENSE).
