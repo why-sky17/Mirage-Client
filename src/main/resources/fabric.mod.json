@@ -3,7 +3,7 @@
   "id": "mirage",
   "version": "${version}",
   "name": "Mirage Client",
-  "description": "A client-side utility/overlay client for a private, scripted video. A hardcoded safety gate lets gated modules run everywhere except known PvP/anarchy hubs, which it refuses to connect to entirely.",
+  "description": "A Fabric client mod for Minecraft practice worlds and video shoots. Right Shift opens the menu. F8 turns off all modules. Mirage blocks connections to some servers.",
   "authors": ["why_sky"],
   "license": "MIT",
   "icon": "assets/mirage/icon.png",
