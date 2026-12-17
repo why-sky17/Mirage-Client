@@ -2,6 +2,7 @@ package com.corne.mirage.mixin;
 
 import com.corne.mirage.feature.WTap;
 import com.corne.mirage.feature.HitEffects;
+import com.corne.mirage.feature.AutoLog;
 import com.corne.mirage.feature.KillEffects;
 import com.corne.mirage.module.Modules;
 import net.minecraft.client.Minecraft;
@@ -35,6 +36,10 @@ public abstract class MeleeHitMixin {
 	@Inject(method = "handleEntityEvent", at = @At("TAIL"))
 	private void mirage$killEffect(ClientboundEntityEventPacket packet, CallbackInfo ci) {
 		var level = Minecraft.getInstance().level;
-		if (level != null && Modules.KILL_EFFECTS.enabled) KillEffects.event(packet.getEntity(level), packet.getEventId());
+		if (level == null) return;
+		var entity = packet.getEntity(level);
+		if (packet.getEventId() == net.minecraft.world.entity.EntityEvent.PROTECTED_FROM_DEATH
+				&& entity != null && entity == Minecraft.getInstance().player) AutoLog.popped(Minecraft.getInstance());
+		if (Modules.KILL_EFFECTS.enabled) KillEffects.event(entity, packet.getEventId());
 	}
 }

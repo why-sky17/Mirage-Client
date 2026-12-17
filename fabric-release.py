@@ -7,7 +7,7 @@ import os, json, sys, subprocess as sp, zipfile, urllib.request as url, shutil, 
 
 root = Path(__file__).resolve().parent
 os.chdir(root)
-version = "0.9-beta"
+version = "0.9.1-beta"
 meta = Path(os.environ["APPDATA"]) / "ModrinthApp/meta"
 jdk = Path(os.environ["JAVA_HOME"]) / "bin"
 cache = Path.home() / ".gradle/caches/modules-2/files-2.1"
@@ -475,7 +475,7 @@ def verify(v, d, jar, fab, ver):
         )
     report = (d / "test.log").read_text(errors="replace")
     print(v, report[-200:])
-    expected = 72 if v == "26.3" else 74
+    expected = 78 if v == "26.3" else 80
     if rc or f"MIXIN CHECK: {expected} passed, 0 failed" not in report:
         raise RuntimeError(d / "test.log")
 

@@ -162,9 +162,10 @@ public final class ClickGuiScreen extends Screen {
 
 	private enum Kind { PANEL, TITLE, MODULE, SEED, EMERGENCY, BOX, SLIDER, TOTEM_MODE, TOGGLE, BIND, BOXCLOSE, HEX }
 
-	private enum Toggle { VELJITTER, PLAYERS, MOBS, TRIAL_SPAWNS, ENTITIES, SPAWNERS, MARK_MOBS, NORMAL_VAULTS, OMINOUS_VAULTS, ALERTS }
+	private enum Toggle { LAST_TOTEM, VELJITTER, PLAYERS, MOBS, TRIAL_SPAWNS, ENTITIES, SPAWNERS, MARK_MOBS, NORMAL_VAULTS, OMINOUS_VAULTS, ALERTS }
 
 	private static List<Toggle> togglesFor(Module m) {
+		if (m == Modules.AUTO_LOG) return List.of(Toggle.LAST_TOTEM);
 		if (m == Modules.VELOCITY) return List.of(Toggle.VELJITTER);
 		if (m == Modules.TRIAL) return List.of(Toggle.SPAWNERS, Toggle.MARK_MOBS,
 				Toggle.NORMAL_VAULTS, Toggle.OMINOUS_VAULTS, Toggle.ALERTS);
@@ -194,6 +195,9 @@ public final class ClickGuiScreen extends Screen {
 	}
 
 	private static List<SliderId> slidersFor(Module m) {
+		if (m == Modules.AUTO_EAT) return List.of(SliderId.EAT_AT);
+		if (m == Modules.AUTO_RECONNECT) return List.of(SliderId.RECONNECT_DELAY);
+		if (m == Modules.AUTO_LOG) return List.of(SliderId.LOG_HP);
 		if (m == Modules.AUTO_TOTEM) return MirageConfig.totemMode == MirageConfig.TotemMode.MANUAL
 				? List.of() : List.of(SliderId.TOTEM_HEARTS);
 		if (m == Modules.REACH) {
@@ -202,6 +206,8 @@ public final class ClickGuiScreen extends Screen {
 		if (m == Modules.HITBOX) {
 			return List.of(SliderId.HITBOX);
 		}
+		if (m == Modules.SHIELDBREAKER) return List.of(SliderId.AXE_HOLD);
+		if (m == Modules.BREACH_SWAP) return List.of(SliderId.MACE_HOLD);
 		if (m == Modules.PINGSPOOF) {
 			return List.of(SliderId.PING_DELAY);
 		}
@@ -322,6 +328,7 @@ public final class ClickGuiScreen extends Screen {
 
 	private static String toggleLabel(Elem e) {
 		return switch (e.toggle) {
+			case LAST_TOTEM -> "Last totem";
 			case VELJITTER -> "KB jitter";
 			case PLAYERS -> "Players";
 			case MOBS -> "Mobs";
@@ -338,6 +345,7 @@ public final class ClickGuiScreen extends Screen {
 	private static boolean toggleState(Elem e) {
 		MirageConfig.TargetMask m = MirageConfig.targetsFor(e.module);
 		return switch (e.toggle) {
+			case LAST_TOTEM -> MirageConfig.logLastTotem;
 			case VELJITTER -> MirageConfig.velJitter;
 			case SPAWNERS -> MirageConfig.trialSpawners;
 			case MARK_MOBS -> MirageConfig.trialMobs;
@@ -355,6 +363,7 @@ public final class ClickGuiScreen extends Screen {
 		MirageConfig.TargetMask m = MirageConfig.targetsFor(e.module);
 		boolean on = !toggleState(e);
 		switch (e.toggle) {
+			case LAST_TOTEM -> MirageConfig.logLastTotem = on;
 			case VELJITTER -> MirageConfig.velJitter = on;
 			case SPAWNERS -> MirageConfig.trialSpawners = on;
 			case MARK_MOBS -> MirageConfig.trialMobs = on;
@@ -921,6 +930,9 @@ public final class ClickGuiScreen extends Screen {
 	// ----- sliders -----
 
 	private enum SliderId {
+		EAT_AT("Hunger", 1, 19),
+		RECONNECT_DELAY("Retry in", 1, 60),
+		LOG_HP("Log at", 0, 20),
 		TOTEM_HEARTS("Swap at", 1, 10),
 		REACH("Reach", MirageConfig.MIN_REACH_EXTRA, MirageConfig.MAX_REACH_EXTRA),
 		HITBOX("Hitbox", MirageConfig.MIN_HITBOX, MirageConfig.MAX_HITBOX),
@@ -929,6 +941,8 @@ public final class ClickGuiScreen extends Screen {
 		AIM_STRENGTH("Strength", MirageConfig.MIN_AIM_STRENGTH, MirageConfig.MAX_AIM_STRENGTH),
 		AIM_FOV("FOV", MirageConfig.MIN_AIM_FOV, MirageConfig.MAX_AIM_FOV),
 		AIM_RANGE("Range", MirageConfig.MIN_AIM_RANGE, MirageConfig.MAX_AIM_RANGE),
+		AXE_HOLD("Hold axe", 0, MirageConfig.MAX_HOLD_MS),
+		MACE_HOLD("Hold mace", 0, MirageConfig.MAX_HOLD_MS),
 		PING_DELAY("Delay", MirageConfig.MIN_PING_MS, MirageConfig.MAX_PING_MS);
 
 		final String label;
@@ -949,7 +963,12 @@ public final class ClickGuiScreen extends Screen {
 				case AIM_STRENGTH -> MirageConfig.aimStrength;
 				case AIM_FOV -> MirageConfig.aimFov;
 				case AIM_RANGE -> MirageConfig.aimRange;
+				case AXE_HOLD -> MirageConfig.axeHoldMs;
+				case MACE_HOLD -> MirageConfig.maceHoldMs;
 				case PING_DELAY -> MirageConfig.pingDelayMs;
+				case EAT_AT -> MirageConfig.eatAt;
+				case RECONNECT_DELAY -> MirageConfig.reconnectSeconds;
+				case LOG_HP -> MirageConfig.logHp;
 				case TOTEM_HEARTS -> MirageConfig.totemHearts;
 			};
 		}
@@ -963,7 +982,12 @@ public final class ClickGuiScreen extends Screen {
 				case AIM_STRENGTH -> MirageConfig.aimStrength = MirageConfig.clampD(v, min, max);
 				case AIM_FOV -> MirageConfig.aimFov = MirageConfig.clampD(v, min, max);
 				case AIM_RANGE -> MirageConfig.aimRange = MirageConfig.clampD(v, min, max);
+				case AXE_HOLD -> MirageConfig.axeHoldMs = MirageConfig.holdMs(v);
+				case MACE_HOLD -> MirageConfig.maceHoldMs = MirageConfig.holdMs(v);
 				case PING_DELAY -> MirageConfig.pingDelayMs = MirageConfig.clampI((int) Math.round(v), (int) min, (int) max);
+				case EAT_AT -> MirageConfig.eatAt = MirageConfig.clampI((int) Math.round(v), 1, 19);
+				case RECONNECT_DELAY -> MirageConfig.reconnectSeconds = MirageConfig.clampI((int) Math.round(v), 1, 60);
+				case LOG_HP -> MirageConfig.logHp = MirageConfig.clampI((int) Math.round(v), 0, 20);
 				case TOTEM_HEARTS -> MirageConfig.totemHearts = MirageConfig.clampI((int) Math.round(v), 1, 10);
 			}
 		}
@@ -977,7 +1001,11 @@ public final class ClickGuiScreen extends Screen {
 				case AIM_STRENGTH -> Math.round(MirageConfig.aimStrength * 100) + "%";
 				case AIM_FOV -> String.format(Locale.ROOT, "%.0f°", MirageConfig.aimFov);
 				case AIM_RANGE -> String.format(Locale.ROOT, "%.1f", MirageConfig.aimRange);
+				case AXE_HOLD, MACE_HOLD -> get() == 0 ? "Instant" : (int) get() + " ms";
 				case PING_DELAY -> MirageConfig.pingDelayMs + " ms";
+				case EAT_AT -> (MirageConfig.eatAt / 2) + (MirageConfig.eatAt % 2 == 0 ? "/10" : ".5/10");
+				case RECONNECT_DELAY -> MirageConfig.reconnectSeconds + " s";
+				case LOG_HP -> MirageConfig.logHp == 0 ? "Off" : (MirageConfig.logHp / 2) + (MirageConfig.logHp % 2 == 0 ? " ♥" : ".5 ♥");
 				case TOTEM_HEARTS -> MirageConfig.totemHearts + " ♥";
 			};
 		}

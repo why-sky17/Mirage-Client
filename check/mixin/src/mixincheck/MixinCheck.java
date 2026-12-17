@@ -52,6 +52,9 @@ public final class MixinCheck implements PreLaunchEntrypoint {
 			check(cl, "net.minecraft.client.renderer.state.level.LevelRenderState", "reset", "mirage$models");
 			check(cl, "net.minecraft.client.Camera", "update", "mirage$freecam");
 			check(cl, "net.minecraft.client.multiplayer.MultiPlayerGameMode", "attack", "mirage$recordHit");
+			check(cl, "net.minecraft.client.multiplayer.MultiPlayerGameMode", "attack", "mirage$restoreSword");
+			check(cl, "net.minecraft.client.multiplayer.MultiPlayerGameMode", "releaseUsingItem", "mirage$keepEating");
+			check(cl, "net.minecraft.client.multiplayer.ClientCommonPacketListenerImpl", "handleDisconnect", "mirage$kicked");
 			var mode = Class.forName("net.minecraft.client.multiplayer.MultiPlayerGameMode", false, cl);
 			ok("no immediate slot restoration", java.util.Arrays.stream(mode.getDeclaredMethods())
 					.noneMatch(m -> m.getName().contains("mirage$restoreSlot")));

@@ -31,7 +31,9 @@ public final class Modules {
 			"Detectable. Only swings when your crosshair is already on a target and your attack is charged — no aim help.", false);
 	// Swap before vanilla synchronizes the selected slot for this attack.
 	public static final Module SHIELDBREAKER = new Module("shieldbreaker", "ShieldBreaker", Category.COMBAT, true,
-			"Attack a player facing you with a raised shield while holding a sword. Swaps to a hotbar axe for two ticks, then restores your sword unless you change slots.", false);
+			"Attack a player facing you with a raised shield while holding a sword. Swaps to a hotbar axe for the chosen duration, then restores your sword unless you change slots.", false);
+	public static final Module BREACH_SWAP = new Module("breachswap", "BreachSwap", Category.COMBAT, true,
+			"Attack with a sword to use a Breach mace from your hotbar, inventory or offhand for the hit, then return to your sword. ShieldBreaker takes priority.", false);
 	// AimAssist: a soft pull toward an engaged target inside the FOV cone, by a
 	// configurable fraction per tick. Never a hard lock — you keep aiming; it just smooths. Strength/FOV in the box.
 	public static final Module AIMASSIST = new Module("aimassist", "AimAssist", Category.COMBAT, true,
@@ -73,8 +75,14 @@ public final class Modules {
 			"Delays keep-alive and transaction replies. Can affect server sync or cause flags.", false);
 	public static final Module WATERMARK = new Module("watermark", "Watermark", Category.MISC, false, null, true);
 	public static final Module ARRAYLIST = new Module("arraylist", "ArrayList", Category.MISC, false, null, true);
+	public static final Module AUTO_EAT = new Module("autoeat", "AutoEat", Category.MISC, true,
+			"Eat regular food from your hotbar or inventory at the chosen hunger level. Skips golden apples and special foods.", false);
+	public static final Module AUTO_RECONNECT = new Module("autoreconnect", "AutoReconnect", Category.MISC, false,
+			"Retry once after a server kick. Leave the disconnect screen to cancel. Manual logouts and AutoLog never trigger a retry.", false);
 	// Logout Spots: marks where OTHER players disconnect with a two-line nameplate at their last position (handled by
 	// LogoutSpots + RenderCheats). Never touches the local player — the old "Logout" action wrongly self-disconnected.
+	public static final Module AUTO_LOG = new Module("autolog", "AutoLog", Category.MISC, true,
+			"Disconnect at low health or after your last totem pops. Red hearts only. Pauses AutoReconnect until you rejoin manually. AutoLog turns off.", false);
 	public static final Module LOGOUT = new Module("logout", "Logout Spots", Category.MISC, false, null, false);
 	// Theme: not a real toggle — its row opens a settings box with a hex field that sets the one theme colour every
 	// themed colour derives from (tracer/esp/chams + GUI accents). Clicking its row opens the box (see ClickGuiScreen).
@@ -85,7 +93,7 @@ public final class Modules {
 	public static final Module ARMOR_ALERT = new Module("armoralert", "ArmorAlert", Category.RENDER, false, null, false);
 
 	// SAFE is a preference preset. Allowed actions may still be visible to a server.
-	private static final List<Module> SAFE_LOCKS = List.of(REACH, HITBOX, VELOCITY, AUTO_TOTEM, PINGSPOOF);
+	private static final List<Module> SAFE_LOCKS = List.of(REACH, HITBOX, VELOCITY, AUTO_TOTEM, BREACH_SWAP, PINGSPOOF);
 
 	public static boolean locked(Module m) {
 		return SAFE.enabled && SAFE_LOCKS.contains(m);
@@ -103,11 +111,11 @@ public final class Modules {
 	}
 
 	public static final List<Module> ALL = List.of(
-			REACH, HITBOX, VELOCITY, TRIGGERBOT, SHIELDBREAKER, AIMASSIST, WTAP, AUTO_TOTEM,
+			REACH, HITBOX, VELOCITY, TRIGGERBOT, SHIELDBREAKER, BREACH_SWAP, AIMASSIST, WTAP, AUTO_TOTEM,
 			CHAMS, ESP, TRACERS, TRIAL, ANTIINVIS, FREECAM,
 			FULLBRIGHT, NOHURTCAM, NOBOB, SHIELD_BAR, ARMOR_ALERT,
 			SAFE, SPRINT, HIT_EFFECTS, KILL_EFFECTS,
-			SEEDRAY, STRUCTURES, WATERMARK, ARRAYLIST, LOGOUT, PINGSPOOF, THEME);
+			SEEDRAY, STRUCTURES, WATERMARK, ARRAYLIST, AUTO_EAT, AUTO_LOG, AUTO_RECONNECT, LOGOUT, PINGSPOOF, THEME);
 
 	public static void disableAll() {
 		for (Module m : ALL) {

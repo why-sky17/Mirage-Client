@@ -52,9 +52,21 @@ public final class MirageConfig {
 	// range = how far out (blocks) a target is still assisted.
 	public static final double DEFAULT_AIM_RANGE = 4.5, MIN_AIM_RANGE = 3.0, MAX_AIM_RANGE = 6.0;
 	public static volatile double aimRange = DEFAULT_AIM_RANGE;
+	public static final int SWAP_TICK_MS = 50, DEFAULT_HOLD_MS = 100, MAX_HOLD_MS = 500;
+	public static int axeHoldMs = DEFAULT_HOLD_MS, maceHoldMs = DEFAULT_HOLD_MS;
+
+	public static int holdMs(double millis) {
+		return (int) Math.round(clampD(millis, 0, MAX_HOLD_MS) / SWAP_TICK_MS) * SWAP_TICK_MS;
+	}
+
 	public static final int DEFAULT_PING_MS = 150, MIN_PING_MS = 1, MAX_PING_MS = 1000;
 	public static volatile int pingDelayMs = DEFAULT_PING_MS;
 	public static final int DEFAULT_TOTEM_HEARTS = 5;
+	public static final int DEFAULT_EAT_AT = 14, DEFAULT_RECONNECT_SECONDS = 5;
+	public static int eatAt = DEFAULT_EAT_AT, reconnectSeconds = DEFAULT_RECONNECT_SECONDS;
+	public static final int DEFAULT_LOG_HP = 6;
+	public static int logHp = DEFAULT_LOG_HP;
+	public static boolean logLastTotem = true;
 	public static volatile int totemHearts = DEFAULT_TOTEM_HEARTS;
 	public enum TotemMode {
 		INSTANT("Instant"), FAST("Fast"), MANUAL("Manual");
@@ -141,7 +153,12 @@ public final class MirageConfig {
 		aimStrength = DEFAULT_AIM_STRENGTH;
 		aimFov = DEFAULT_AIM_FOV;
 		aimRange = DEFAULT_AIM_RANGE;
+		axeHoldMs = maceHoldMs = DEFAULT_HOLD_MS;
 		pingDelayMs = DEFAULT_PING_MS;
+		eatAt = DEFAULT_EAT_AT;
+		reconnectSeconds = DEFAULT_RECONNECT_SECONDS;
+		logHp = DEFAULT_LOG_HP;
+		logLastTotem = true;
 		totemHearts = DEFAULT_TOTEM_HEARTS;
 		totemMode = TotemMode.INSTANT;
 		themeColor = DEFAULT_THEME;
@@ -192,7 +209,13 @@ public final class MirageConfig {
 		aimStrength = clampD(dbl(p, "aimStrength", DEFAULT_AIM_STRENGTH), MIN_AIM_STRENGTH, MAX_AIM_STRENGTH);
 		aimFov = clampD(dbl(p, "aimFov", DEFAULT_AIM_FOV), MIN_AIM_FOV, MAX_AIM_FOV);
 		aimRange = clampD(dbl(p, "aimRange", DEFAULT_AIM_RANGE), MIN_AIM_RANGE, MAX_AIM_RANGE);
+		axeHoldMs = holdMs(intt(p, "axeHoldMs", DEFAULT_HOLD_MS));
+		maceHoldMs = holdMs(intt(p, "maceHoldMs", DEFAULT_HOLD_MS));
 		pingDelayMs = clampI(intt(p, "pingDelayMs", DEFAULT_PING_MS), MIN_PING_MS, MAX_PING_MS);
+		eatAt = clampI(intt(p, "eatAt", DEFAULT_EAT_AT), 1, 19);
+		reconnectSeconds = clampI(intt(p, "reconnectSeconds", DEFAULT_RECONNECT_SECONDS), 1, 60);
+		logHp = clampI(intt(p, "logHp", DEFAULT_LOG_HP), 0, 20);
+		logLastTotem = bool(p, "logLastTotem", true);
 		totemHearts = clampI(intt(p, "totemHearts", DEFAULT_TOTEM_HEARTS), 1, 10);
 		for (var mode : TotemMode.values())
 			if (mode.label.equalsIgnoreCase(p.getProperty("totemMode", "").trim())) totemMode = mode;
@@ -270,12 +293,15 @@ public final class MirageConfig {
 				w.write("velHorizontal=" + velHorizontal + "   # %% of horizontal knockback kept (100 = normal)\n");
 				w.write("velVertical=" + velVertical + "   # %% of vertical knockback kept\n");
 				w.write("velJitter=" + velJitter + "\n");
+				w.write("eatAt=" + eatAt + "\nreconnectSeconds=" + reconnectSeconds + "\n");
+				w.write("logHp=" + logHp + "\nlogLastTotem=" + logLastTotem + "\n");
 				w.write("totemHearts=" + totemHearts + "\n");
 				w.write("totemMode=" + totemMode.label + "\n");
 				w.write("hitboxExtra=" + hitboxExtra + "   # blocks added to entity pick radius\n");
 				w.write("aimStrength=" + aimStrength + "   # fraction of the angle to a target closed per tick (soft)\n");
 				w.write("aimFov=" + aimFov + "   # max degrees off-centre a target may be and still be assisted\n");
 				w.write("aimRange=" + aimRange + "   # blocks of assist range\n");
+				w.write("\naxeHoldMs=" + axeHoldMs + "\nmaceHoldMs=" + maceHoldMs + "\n");
 				w.write("\n# added keep-alive and transaction delay in milliseconds\npingDelayMs=" + pingDelayMs + "\n");
 				w.write("# Theme hex (RRGGBB) for tracer/esp and GUI accents\n");
 				w.write("themeColor=" + String.format("%06X", themeColor & 0xFFFFFF) + "\n");

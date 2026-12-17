@@ -116,6 +116,10 @@ public final class Combat {
 
 	private record AxeHold(LocalPlayer owner, int previous, int axe, int start, net.minecraft.world.item.Item sword) {}
 
+	public static void afterAttack() {
+		if (heldAxe != null && MirageConfig.axeHoldMs == 0) updateAxe(Minecraft.getInstance());
+	}
+
 	public static void updateAxe(Minecraft mc) {
 		AxeHold hold = heldAxe;
 		if (hold == null) return;
@@ -129,12 +133,12 @@ public final class Combat {
 			heldAxe = null;
 			return;
 		}
-		if (p.tickCount - hold.start < 2 && Mirage.active(Modules.SHIELDBREAKER)) return;
+		if (p.tickCount - hold.start < MirageConfig.axeHoldMs / MirageConfig.SWAP_TICK_MS && Mirage.active(Modules.SHIELDBREAKER)) return;
 		heldAxe = null;
 		inv.setSelectedSlot(hold.previous);
 	}
 
-	private static boolean isSword(ItemStack stack) {
+	static boolean isSword(ItemStack stack) {
 		return !stack.isEmpty() && stack.is(h -> h.is(ItemTags.SWORDS));
 	}
 

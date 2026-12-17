@@ -11,7 +11,7 @@ import net.minecraft.client.Minecraft;
 /** A temporary preset for the local Ring server. Never accept arbitrary module ids. */
 final class Practice {
     private static final Set<String> DRILLS = Set.of("chams","fullbright","trial","seedray","structures",
-        "aimassist","velocity","wtap","reach","shieldbreaker","autototem","antiinvis","logout",
+        "aimassist","velocity","wtap","reach","shieldbreaker","breachswap","autoeat","autolog","autoreconnect","autototem","antiinvis","logout",
         "nohurtcam","hiteffects","killeffects","dummy","spar");
     private static final Map<Module,Boolean> previous = new HashMap<>();
     private static String last = "";
@@ -30,6 +30,9 @@ final class Practice {
             }
         }
         com.corne.mirage.scanner.SkybaseClient.practiceMine(mine);
+        // Keep the temporary retry permission until the disconnect screen is dismissed or the retry starts.
+        if (state.isEmpty() && last.startsWith("autoreconnect/")
+                && com.corne.mirage.feature.AutoReconnect.awaitingRetry()) return;
         apply(state);
     }
 
@@ -46,7 +49,8 @@ final class Practice {
         for (Module m : Modules.ALL) {
             if (m == Modules.SAFE || m == Modules.THEME) continue;
             previous.putIfAbsent(m,m.enabled);
-            m.enabled = m.id.equals(id) && !Modules.locked(m);
+            boolean paired = id.equals("autolog") && m == Modules.AUTO_RECONNECT;
+            m.enabled = (m.id.equals(id) || paired) && !Modules.locked(m);
         }
     }
 

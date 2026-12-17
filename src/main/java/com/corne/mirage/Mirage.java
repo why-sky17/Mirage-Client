@@ -3,7 +3,11 @@ package com.corne.mirage;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import com.corne.mirage.feature.AutoEat;
+import com.corne.mirage.feature.AutoReconnect;
+import com.corne.mirage.feature.AutoLog;
 import com.corne.mirage.feature.Combat;
+import com.corne.mirage.feature.BreachSwap;
 import com.corne.mirage.feature.Cosmetics;
 import com.corne.mirage.feature.Freecam;
 import com.corne.mirage.feature.KillEffects;
@@ -76,8 +80,11 @@ public final class Mirage implements ClientModInitializer {
 	public static void emergency() {
 		Practice.emergency();
 		Modules.disableAll();
+		AutoReconnect.cancel();
+		AutoEat.tick(Minecraft.getInstance());
 		cancelLockedActions();
 		Combat.updateAxe(Minecraft.getInstance());
+		BreachSwap.tick(Minecraft.getInstance());
 		Combat.clearTargets();
 		com.corne.mirage.feature.WTap.cancel();
 		Freecam.off();
@@ -112,6 +119,7 @@ public final class Mirage implements ClientModInitializer {
 				"key.m8d3f0a.emergency", InputConstants.Type.KEYBOARD, InputConstants.KEY_F8, CATEGORY));
 
 		ClientTickEvents.START_CLIENT_TICK.register(Combat::updateAxe);
+		ClientTickEvents.START_CLIENT_TICK.register(BreachSwap::tick);
 		ClientTickEvents.END_CLIENT_TICK.register(this::tick);
 		net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents.CLIENT_STOPPING.register(mc -> SkybaseClient.reset());
 
@@ -158,6 +166,9 @@ public final class Mirage implements ClientModInitializer {
 		// Classify trial spawns before AimAssist reads this tick's targets, including after a bind change.
 		SkybaseClient.tick(mc);
 		KillEffects.tick(mc);
+		if (AutoLog.tick(mc)) return;
+		AutoReconnect.tick(mc);
+		AutoEat.tick(mc);
 		if (mc.level == null || mc.player == null) {
 			Freecam.off(); // never leave the camera detached across a disconnect
 			return;
