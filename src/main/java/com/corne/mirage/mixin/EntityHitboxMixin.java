@@ -34,8 +34,9 @@ public abstract class EntityHitboxMixin {
 			return;
 		}
 		if (Mirage.active(Modules.HITBOX) && self.level().isClientSide()
-				&& TrialTargets.matches(MirageConfig.hitboxTargets, self)) {
-			cir.setReturnValue((float) (cir.getReturnValueF() + MirageConfig.hitboxExtra));
+				&& (com.corne.mirage.Practice.testPlayers() ? self instanceof net.minecraft.world.entity.player.Player
+                        : TrialTargets.matches(MirageConfig.hitboxTargets, self))) {
+			cir.setReturnValue((float) (cir.getReturnValueF() + com.corne.mirage.Practice.hitboxExtra()));
 		}
 	}
 }

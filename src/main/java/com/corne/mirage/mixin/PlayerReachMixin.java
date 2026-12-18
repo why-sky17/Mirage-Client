@@ -37,7 +37,7 @@ public abstract class PlayerReachMixin {
 			return;
 		}
 		if (Mirage.active(Modules.REACH)) {
-			cir.setReturnValue(cir.getReturnValueD() + MirageConfig.reachExtra);
+			cir.setReturnValue(cir.getReturnValueD() + com.corne.mirage.Practice.reachExtra());
 		}
 	}
 }

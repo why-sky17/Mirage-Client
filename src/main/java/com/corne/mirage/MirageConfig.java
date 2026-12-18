@@ -52,11 +52,11 @@ public final class MirageConfig {
 	// range = how far out (blocks) a target is still assisted.
 	public static final double DEFAULT_AIM_RANGE = 4.5, MIN_AIM_RANGE = 3.0, MAX_AIM_RANGE = 6.0;
 	public static volatile double aimRange = DEFAULT_AIM_RANGE;
-	public static final int SWAP_TICK_MS = 50, DEFAULT_HOLD_MS = 100, MAX_HOLD_MS = 500;
+	public static final int SWAP_STEP_MS = 5, DEFAULT_HOLD_MS = 100, MAX_HOLD_MS = 500;
 	public static int axeHoldMs = DEFAULT_HOLD_MS, maceHoldMs = DEFAULT_HOLD_MS;
 
 	public static int holdMs(double millis) {
-		return (int) Math.round(clampD(millis, 0, MAX_HOLD_MS) / SWAP_TICK_MS) * SWAP_TICK_MS;
+		return (int) Math.round(clampD(millis, 0, MAX_HOLD_MS) / SWAP_STEP_MS) * SWAP_STEP_MS;
 	}
 
 	public static final int DEFAULT_PING_MS = 150, MIN_PING_MS = 1, MAX_PING_MS = 1000;

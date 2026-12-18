@@ -34,6 +34,10 @@ public abstract class KeyboardInputMixin extends ClientInput {
 	@Inject(method = "tick", at = @At("TAIL"))
 	private void mirage$moveInGui(CallbackInfo ci) {
 		Minecraft mc = Minecraft.getInstance();
+		if (com.corne.mirage.Practice.walking(mc)) {
+			keyPresses = new Input(true, false, false, false, false, false, com.corne.mirage.Practice.sprintKey());
+			moveVector = new Vec2(0, 1);
+		}
 		Input tapped = WTap.input(mc, keyPresses);
 		if (tapped != keyPresses) {
 			keyPresses = tapped;

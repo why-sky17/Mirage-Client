@@ -43,7 +43,7 @@ public final class RenderCheats {
 
 		boolean esp = Modules.ESP.enabled;
 		boolean tracers = Modules.TRACERS.enabled;
-		double hbExtra = Modules.HITBOX.enabled ? MirageConfig.hitboxExtra : 0.0;
+		double hbExtra = Modules.HITBOX.enabled ? com.corne.mirage.Practice.hitboxExtra() : 0.0;
 
 		float pt = mc.getDeltaTracker().getGameTimeDeltaPartialTick(false);
 		Vec3 cam = mc.gameRenderer.mainCamera().position();

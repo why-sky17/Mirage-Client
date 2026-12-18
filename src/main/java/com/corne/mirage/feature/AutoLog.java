@@ -35,6 +35,11 @@ public final class AutoLog {
 		return false;
 	}
 
+	public static boolean probe() {
+		return reason(3, 4, false, false) != null && reason(20, 4, true, false) != null
+				&& reason(20, 4, true, true) == null && reason(20, 4, false, false) == null;
+	}
+
 	static String reason(float hp, int threshold, boolean recentPop, boolean remaining) {
 		if (hp <= 0) return null;
 		if (recentPop && !remaining) return "Last totem used";

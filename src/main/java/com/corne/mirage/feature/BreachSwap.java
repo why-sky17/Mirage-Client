@@ -14,8 +14,8 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.Enchantments;
 
-/** Borrow a Breach mace for one vanilla attack, keeping the selected hotbar index intact. */
-public record BreachSwap(LocalPlayer owner, int source, int selected, ItemStack sword, int start) {
+/** Select a Breach mace before vanilla synchronizes the attack. Never move the sword. */
+public record BreachSwap(LocalPlayer owner, int source, int selected, int mace, ItemStack sword, ItemStack borrowed, long start) {
 	private static BreachSwap pending;
 
 	public static BreachSwap begin(Player attacker, Entity target) {
@@ -26,12 +26,25 @@ public record BreachSwap(LocalPlayer owner, int source, int selected, ItemStack 
 		if (mc.player != p || mc.gameMode == null || mc.gui.screen() != null
 				|| p.containerMenu != p.inventoryMenu || !p.inventoryMenu.getCarried().isEmpty()) return null;
 
-		int source = find(p.inventoryMenu, InventoryMenu.USE_ROW_SLOT_START, InventoryMenu.USE_ROW_SLOT_END);
-		if (source < 0) source = find(p.inventoryMenu, InventoryMenu.INV_SLOT_START, InventoryMenu.INV_SLOT_END);
-		if (source < 0 && breach(p.getOffhandItem())) source = InventoryMenu.SHIELD_SLOT;
-		if (source < 0) return null;
-		var swap = new BreachSwap(p, source, p.getInventory().getSelectedSlot(), p.getMainHandItem().copy(), p.tickCount);
-		swap.exchange(mc);
+		var inv = p.getInventory();
+		int selected = inv.getSelectedSlot();
+		int mace = -1, source = -1;
+		for (int i=0; i<9; i++) {
+			if (breach(inv.getItem(i))) { mace = i; break; }
+		}
+		if (mace < 0) {
+			source = find(p.inventoryMenu, InventoryMenu.INV_SLOT_START, InventoryMenu.INV_SLOT_END);
+			if (source < 0 && breach(p.getOffhandItem())) source = InventoryMenu.SHIELD_SLOT;
+			if (source < 0) return null;
+			// Only borrow an empty slot. Never displace another hotbar item.
+			for (int i=0; i<9; i++) if (inv.getItem(i).isEmpty()) { mace = i; break; }
+			if (mace < 0) return null;
+		}
+		var borrowed = source < 0 ? inv.getItem(mace) : p.inventoryMenu.getSlot(source).getItem();
+		var swap = new BreachSwap(p, source, selected, mace, p.getMainHandItem().copy(), borrowed.copy(), System.nanoTime());
+		if (source >= 0) swap.exchange(mc);
+		if (!breach(inv.getItem(mace))) return null;
+		inv.setSelectedSlot(mace);
 		return swap;
 	}
 
@@ -45,7 +58,7 @@ public record BreachSwap(LocalPlayer owner, int source, int selected, ItemStack 
 	}
 
 	private void exchange(Minecraft mc) {
-		mc.gameMode.handleContainerInput(owner.inventoryMenu.containerId, source, selected, ContainerInput.SWAP, owner);
+		mc.gameMode.handleContainerInput(owner.inventoryMenu.containerId, source, mace, ContainerInput.SWAP, owner);
 	}
 
 	public void scheduleReturn() {
@@ -61,18 +74,21 @@ public record BreachSwap(LocalPlayer owner, int source, int selected, ItemStack 
 			pending = null;
 			return;
 		}
-		if (Mirage.active(Modules.BREACH_SWAP)
-				&& p.tickCount - swap.start < MirageConfig.maceHoldMs / MirageConfig.SWAP_TICK_MS) return;
-		// Defer while another container owns the slots or the cursor is carrying an item.
-		if (mc.gameMode == null || p.containerMenu != p.inventoryMenu || !p.inventoryMenu.getCarried().isEmpty()) return;
+		var inv = p.getInventory();
+		if (inv.getSelectedSlot() == swap.mace && ItemStack.matches(swap.sword, inv.getItem(swap.selected))) {
+			if (Mirage.active(Modules.BREACH_SWAP)
+					&& System.nanoTime() - swap.start < MirageConfig.maceHoldMs * 1_000_000L) return;
+			inv.setSelectedSlot(swap.selected);
+		}
+		if (swap.source >= 0) {
+			if (mc.gameMode == null || p.containerMenu != p.inventoryMenu || !p.inventoryMenu.getCarried().isEmpty()) return;
+			var held = inv.getItem(swap.mace);
+			if (breach(held) && p.inventoryMenu.getSlot(swap.source).getItem().isEmpty()) {
+				var expected = swap.borrowed.copy();
+				expected.setDamageValue(held.getDamageValue());
+				if (ItemStack.matches(expected, held)) swap.exchange(mc);
+			}
+		}
 		pending = null;
-		swap.restore(mc);
-	}
-
-	private void restore(Minecraft mc) {
-		if (!ItemStack.matches(sword, owner.inventoryMenu.getSlot(source).getItem())) return;
-		// If the mace broke, swap the sword back into the now-empty slot.
-		var held = owner.getInventory().getItem(selected);
-		if (held.isEmpty() || breach(held)) exchange(mc);
 	}
 }

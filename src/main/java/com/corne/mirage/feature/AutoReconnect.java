@@ -44,6 +44,16 @@ public final class AutoReconnect {
 		retrying = false;
 	}
 
+	private static boolean canRetry(Object session, Object kick, boolean known, boolean alreadyTried) {
+		return session != null && session == kick && known && !alreadyTried;
+	}
+
+	public static boolean probe() {
+		Object session = new Object();
+		return canRetry(session, session, true, false) && !canRetry(session, null, true, false)
+				&& !canRetry(session, session, true, true) && !canRetry(session, session, false, false);
+	}
+
 	public static void tick(Minecraft mc) {
 		if (paused) {
 			var connection = mc.getConnection();
@@ -78,7 +88,7 @@ public final class AutoReconnect {
 			return;
 		}
 		if (screen == null) {
-			if (playing == null || kicked != playing || server == null || retrying) {
+			if (!canRetry(playing, kicked, server != null, retrying)) {
 				cancel();
 				return;
 			}

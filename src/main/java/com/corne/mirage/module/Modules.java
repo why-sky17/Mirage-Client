@@ -33,7 +33,7 @@ public final class Modules {
 	public static final Module SHIELDBREAKER = new Module("shieldbreaker", "ShieldBreaker", Category.COMBAT, true,
 			"Attack a player facing you with a raised shield while holding a sword. Swaps to a hotbar axe for the chosen duration, then restores your sword unless you change slots.", false);
 	public static final Module BREACH_SWAP = new Module("breachswap", "BreachSwap", Category.COMBAT, true,
-			"Attack with a sword to use a Breach mace from your hotbar, inventory or offhand for the hit, then return to your sword. ShieldBreaker takes priority.", false);
+			"Attack with a sword to use a Breach mace from your hotbar, inventory or offhand (needs a free hotbar slot if stored) for the hit, then return to your sword. ShieldBreaker takes priority.", false);
 	// AimAssist: a soft pull toward an engaged target inside the FOV cone, by a
 	// configurable fraction per tick. Never a hard lock — you keep aiming; it just smooths. Strength/FOV in the box.
 	public static final Module AIMASSIST = new Module("aimassist", "AimAssist", Category.COMBAT, true,

@@ -108,13 +108,13 @@ public final class Combat {
 		if (axe < 0) return;
 		int previous = p.getInventory().getSelectedSlot();
 		p.getInventory().setSelectedSlot(axe);
-		heldAxe = new AxeHold(p, previous, axe, p.tickCount, p.getInventory().getItem(previous).getItem());
+		heldAxe = new AxeHold(p, previous, axe, System.nanoTime(), p.getInventory().getItem(previous).getItem());
 		com.corne.mirage.hud.MirageHud.axeSelected(axe);
 	}
 
 	private static AxeHold heldAxe;
 
-	private record AxeHold(LocalPlayer owner, int previous, int axe, int start, net.minecraft.world.item.Item sword) {}
+	private record AxeHold(LocalPlayer owner, int previous, int axe, long start, net.minecraft.world.item.Item sword) {}
 
 	public static void afterAttack() {
 		if (heldAxe != null && MirageConfig.axeHoldMs == 0) updateAxe(Minecraft.getInstance());
@@ -133,7 +133,7 @@ public final class Combat {
 			heldAxe = null;
 			return;
 		}
-		if (p.tickCount - hold.start < MirageConfig.axeHoldMs / MirageConfig.SWAP_TICK_MS && Mirage.active(Modules.SHIELDBREAKER)) return;
+		if (System.nanoTime() - hold.start < MirageConfig.axeHoldMs * 1_000_000L && Mirage.active(Modules.SHIELDBREAKER)) return;
 		heldAxe = null;
 		inv.setSelectedSlot(hold.previous);
 	}
