@@ -6,7 +6,6 @@ import com.corne.mirage.module.Modules;
 import com.corne.mirage.scanner.seed.OreKeys;
 import com.corne.mirage.scanner.seed.SeedOres;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
@@ -19,7 +18,6 @@ public final class SkybaseClient {
 	private static final SkybaseConfig config = new SkybaseConfig();
 	private static final StructureFinder structureFinder = new StructureFinder(config);
 	private static final OreScan oreScan = new OreScan(config);
-	private static LavaWarning lavaWarning;
 	private static MinedByMe mined;
 	private static Level oreLevel, structureLevel;
 	private static OreWorker worker;
@@ -142,14 +140,14 @@ public final class SkybaseClient {
 		structureLevel = null;
 		seedWorld = null;
 		currentSeed = null;
-		lavaWarning = null;
 	}
 
 	public static void tick(Minecraft client) {
 		boolean trial = Mirage.active(Modules.TRIAL);
 		boolean classify = (Mirage.active(Modules.AIMASSIST) && MirageConfig.aimTargets.needsTrialTracking())
+				|| (Mirage.active(Modules.TRIGGERBOT) && MirageConfig.triggerTargets.needsTrialTracking())
+				|| (Mirage.active(Modules.WTAP) && MirageConfig.tapTargets.needsTrialTracking())
 				|| (Mirage.active(Modules.CHAMS) && MirageConfig.chamsTargets.needsTrialTracking())
-				|| (Mirage.active(Modules.ESP) && MirageConfig.espTargets.needsTrialTracking())
 				|| (Mirage.active(Modules.HITBOX) && MirageConfig.hitboxTargets.needsTrialTracking())
 				|| (Mirage.active(Modules.TRACERS) && MirageConfig.tracerTargets.needsTrialTracking());
 		boolean spawners = trial && MirageConfig.trialSpawners;
@@ -192,24 +190,14 @@ public final class SkybaseClient {
 			structureFinder.maybeScan(seedWorld, mc.player.blockPosition(), mc.level.dimension() == Level.NETHER);
 		}
 
-		lavaWarning = null;
-			if (oreScan.enabled() && config.lavaWarning() && client.level.dimension() == Level.NETHER) {
-				SeedOres seed = seedModeActive() ? seedOres() : null;
-				LavaWarning.showPockets(client, seed);
-				lavaWarning = LavaWarning.detect(client, seed);
-				if (lavaWarning != null) lavaWarning.mark();
-			}
-			if (oreScan.enabled()) {
+		if (ores && config.lavaWarning() && client.level.dimension() == Level.NETHER)
+			LavaSurface.show(client, seedModeActive() ? seedOres() : null);
+		if (oreScan.enabled()) {
 				OreTint.submit(oreScan.marks(), oreScan.veins());
 			}
 		net.minecraft.world.entity.player.Player me = client.player;
 			if (structureFinder.enabled() && me != null) {
 				Esp.submitStructures(structureFinder.outlines(me.blockPosition(), STRUCTURE_DRAW_RANGE));
 			}
-	}
-
-	public static void hud(GuiGraphicsExtractor graphics, Minecraft mc) {
-		if (lavaWarning != null && mc.level != null && mc.player != null && oreScan.enabled()
-				&& Mirage.active(Modules.SEEDRAY) && config.lavaWarning()) lavaWarning.render(graphics, mc);
 	}
 }

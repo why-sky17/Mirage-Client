@@ -6,7 +6,7 @@ public class PracticeCheck {
     public static void main(String[] args) {
         Modules.disableAll();
         Modules.ESP.enabled = true;
-        for (String id : "chams fullbright aimassist wtap trial velocity reach shieldbreaker breachswap autoeat autoreconnect autototem antiinvis logout nohurtcam hiteffects killeffects structures seedray".split(" ")) {
+        for (String id : "autocrystal autoanchor autoxbow autocart autohitweb autodrain chams fullbright aimassist wtap trial velocity reach shieldbreaker breachswap autoeat autoreconnect autototem antiinvis logout nohurtcam hiteffects killeffects structures seedray".split(" ")) {
             Practice.apply(id+"/1");
             assert Modules.byId(id).enabled : id;
             assert Modules.ALL.stream().filter(m -> m.enabled).count()==1;
@@ -28,11 +28,31 @@ public class PracticeCheck {
         assert Modules.ALL.stream().noneMatch(m -> m.enabled);
         Practice.apply("");
         assert Modules.ESP.enabled;
+        Practice.apply("autocart/21",true);
+        assert Modules.ESP.enabled && Modules.AUTO_CART.enabled;
+        Modules.FULLBRIGHT.enabled=true;
+        Practice.apply("autodrain/22",true);
+        assert Modules.ESP.enabled && Modules.FULLBRIGHT.enabled && !Modules.AUTO_CART.enabled && Modules.AUTO_DRAIN.enabled;
+        Practice.apply("");
+        assert !Modules.AUTO_DRAIN.enabled && Modules.ESP.enabled && Modules.FULLBRIGHT.enabled;
+        Modules.FULLBRIGHT.enabled=false;
+        var blocks=MirageConfig.blocks;
+        var entities=MirageConfig.entities;
+        Practice.apply("blockesp/12");
+        assert Practice.blocks().equals(java.util.Set.of("minecraft:diamond_block"));
+        Practice.apply("entityesp/13");
+        assert Practice.blocks()==blocks && Practice.entities().equals(java.util.Set.of("minecraft:husk"));
+        Practice.apply("");
+        assert Practice.entities()==entities;
         Modules.SAFE.enabled=true;
         Practice.apply("reach/3");
         assert !Modules.REACH.enabled && Modules.SAFE.enabled;
+        for(var module : Modules.inCategory(com.corne.mirage.module.Category.AUTO_COMBAT)){
+            Practice.apply(module.id+"/4");
+            assert module.enabled && !Modules.locked(module) && Modules.SAFE.enabled : module.id;
+        }
         Practice.apply("breachswap/3");
-        assert !Modules.BREACH_SWAP.enabled && Modules.SAFE.enabled;
+        assert Modules.BREACH_SWAP.enabled && Modules.SAFE.enabled;
         Practice.apply("fullbright/4");
         Practice.emergency();
         Modules.disableAll();

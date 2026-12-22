@@ -24,6 +24,8 @@ public abstract class CameraMixin {
 	@Shadow
 	protected abstract void setPosition(Vec3 pos);
 
+	@Shadow protected abstract void setRotation(float yaw,float pitch);
+
 	@Inject(method = "update", at = @At("TAIL"))
 	private void mirage$freecam(DeltaTracker delta, CallbackInfo ci) {
 		var mc = Minecraft.getInstance();
@@ -31,6 +33,7 @@ public abstract class CameraMixin {
 			com.corne.mirage.feature.Combat.updateAxe(mc);
 			com.corne.mirage.feature.BreachSwap.tick(mc);
 		}
+		com.corne.mirage.feature.AutoCombat.camera(mc,this::setRotation);
 		if (Freecam.active()) {
 			Freecam.frame(Minecraft.getInstance());
 			setPosition(Freecam.position());

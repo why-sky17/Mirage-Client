@@ -1,6 +1,7 @@
 package com.corne.mirage.feature;
 
 import com.corne.mirage.Mirage;
+import com.corne.mirage.MirageConfig;
 import com.corne.mirage.module.Modules;
 import java.util.UUID;
 import java.util.WeakHashMap;
@@ -21,7 +22,11 @@ public final class WTap {
 
 	public static void onAttack(Player player, Entity target) {
 		if (player instanceof LocalPlayer local && target instanceof LivingEntity && target != player
-				&& player.isSprinting() && local.input.hasForwardImpulse() && Mirage.active(Modules.WTAP)) {
+				&& player.isSprinting() && local.input.hasForwardImpulse() && Mirage.active(Modules.WTAP)
+				&& (!MirageConfig.tapGround || player.onGround())
+				&& (!MirageConfig.tapWeapon || Combat.weapon(player.getMainHandItem()))
+				&& (!MirageConfig.tapAllies || !player.isAlliedTo(target))
+				&& TrialTargets.matches(MirageConfig.tapTargets,target)) {
 			taps.computeIfAbsent(local, ignored -> new Tap()).arm(target.getUUID(), player.tickCount);
 		}
 	}
@@ -48,7 +53,8 @@ public final class WTap {
 	public static final class Tap {
 		private UUID target;
 		private int armedAt;
-		private boolean confirmed, resume;
+		private boolean confirmed;
+		private int resumeAt = -1;
 
 		public void arm(UUID id, int tick) {
 			if (confirmed) return;
@@ -63,15 +69,18 @@ public final class WTap {
 		public Input next(Input keys, int tick) {
 			if (!keys.forward() || keys.backward() || keys.shift() || (!confirmed && tick - armedAt > 10)) {
 				target = null;
-				confirmed = resume = false;
+				confirmed = false;
+				resumeAt = -1;
 				return keys;
 			}
 			if (!confirmed) return keys;
-			boolean restore = resume;
+			if(resumeAt<0)resumeAt=tick+MirageConfig.tapTicks;
+			boolean restore = tick>=resumeAt;
 			if (restore) {
 				target = null;
-				confirmed = resume = false;
-			} else resume = true;
+				confirmed = false;
+				resumeAt = -1;
+			}
 			return new Input(restore, false, keys.left(), keys.right(), keys.jump(), false, restore);
 		}
 	}

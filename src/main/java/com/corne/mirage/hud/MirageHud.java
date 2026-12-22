@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import com.corne.mirage.Mirage;
+import com.corne.mirage.Layout;
 import com.corne.mirage.MirageConfig;
 import com.corne.mirage.module.Module;
 import com.corne.mirage.module.Modules;
@@ -61,15 +62,58 @@ public final class MirageHud {
 		Font font = mc.font;
 
 		if (Modules.WATERMARK.enabled) {
-			watermark(g, font);
+			element(g,mc,0,false);
 		}
 		if (Modules.ARRAYLIST.enabled) {
-			arraylist(g, font);
+			element(g,mc,1,false);
 		}
 		if (mc.player == null || mc.player.isSpectator() || !mc.player.isAlive()) return;
 		if (Modules.SHIELDBREAKER.enabled && fadeMillis > 0) axeAccent(g);
-		if (Modules.SHIELD_BAR.enabled) shieldBar(g, mc);
-		if (Modules.ARMOR_ALERT.enabled) armorAlert(g, mc);
+		if (Modules.SHIELD_BAR.enabled) element(g,mc,2,false);
+		if (Modules.ARMOR_ALERT.enabled) element(g,mc,3,false);
+	}
+
+	public static Layout.Box bounds(int id,int width,int height,Font font){
+		float s=Layout.scale(Layout.HUD[id]);
+		int w=Math.round(s*switch(id){
+			case 0 -> font.width("Mirage")+6;
+			case 1 -> Modules.ALL.stream().filter(m->m.enabled && m!=Modules.WATERMARK && m!=Modules.ARRAYLIST)
+				.mapToInt(m->font.width(m.name)).max().orElse(font.width("FullBright"))+3;
+			case 2 -> 38;
+			default -> 62;
+		});
+		int h=Math.round(s*switch(id){
+			case 0 -> font.lineHeight+4;
+			case 1 -> Math.max(1,(int)Modules.ALL.stream().filter(m->m.enabled && m!=Modules.WATERMARK && m!=Modules.ARRAYLIST).count())*(font.lineHeight+1);
+			case 2 -> 4;
+			default -> 54;
+		});
+		return Layout.box(Layout.HUD[id],width,height,w,h,
+			switch(id){case 0->2;case 1->width-w-1;case 2->(width-w)/2;default->3;},
+			switch(id){case 2->height/2+18;case 3->height-h-3;default->2;});
+	}
+	public static void element(GuiGraphicsExtractor g,Minecraft mc,int id,boolean preview){
+		var b=bounds(id,g.guiWidth(),g.guiHeight(),mc.font);
+		float s=Layout.scale(Layout.HUD[id]);
+		var pose=g.pose();pose.pushMatrix();
+		pose.translate(b.x(),b.y());pose.scale(s,s);
+		switch(id){
+			case 0 -> {pose.translate(-2,-2);watermark(g,mc.font);}
+			case 1 -> {
+				pose.translate(b.w()/s-g.guiWidth()+1,-2);arraylist(g,mc.font);
+				if(preview && Modules.ALL.stream().noneMatch(m->m.enabled && m!=Modules.WATERMARK && m!=Modules.ARRAYLIST))
+					g.text(mc.font,"FullBright",g.guiWidth()-2-mc.font.width("FullBright"),3,accent(),true);
+			}
+			case 2 -> {
+				if(preview){g.fill(0,0,38,4,SHADOWBG);g.fill(1,1,25,3,accent());}
+				else{pose.translate(19-g.guiWidth()/2,-18-g.guiHeight()/2);shieldBar(g,mc);}
+			}
+			case 3 -> {
+				if(preview)g.text(mc.font,"Chest 15%",4,43,0xffffcb73,true);
+				else{pose.translate(-3,54+3-g.guiHeight());armorAlert(g,mc);}
+			}
+		}
+		pose.popMatrix();
 	}
 
 	private static int accent() {

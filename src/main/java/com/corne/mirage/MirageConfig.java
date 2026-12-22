@@ -36,10 +36,26 @@ public final class MirageConfig {
 	public static volatile int velHorizontal = DEFAULT_VEL_H;
 	public static volatile int velVertical = DEFAULT_VEL_V;
 	/** Randomize the kept fraction by a few percent per hit, so it is never a flat constant ratio. */
+	public static volatile boolean velGround = true;
+	public static volatile boolean velAir = true;
+	public static volatile boolean velSkipLiquid = false;
+	public static volatile boolean velSkipSneak = false;
+	public static volatile boolean triggerWeapon = false;
+	public static volatile boolean triggerHold = false;
+	public static volatile boolean triggerAllies = false;
+	public static volatile boolean triggerShield = false;
+	public static volatile boolean triggerInvis = false;
+	public static volatile boolean tapWeapon = false;
+	public static volatile boolean tapGround = false;
+	public static volatile boolean tapAllies = false;
+	public static volatile boolean aimWeapon = false;
+	public static volatile boolean aimAllies = false;
+	public static volatile boolean aimHold = false;
+	public static volatile int tapTicks = 1, triggerRange = 0;
 	public static volatile boolean velJitter = true;
 
-	// --- Hitboxes: blocks of inflation added to an entity's pick radius. Tiny by default.
-	public static final double DEFAULT_HITBOX = 0.10, MIN_HITBOX = 0.0, MAX_HITBOX = 0.6;
+	// Per-side expansion relative to a standing 0.6 x 1.8 player, retaining prior config units.
+	public static final double DEFAULT_HITBOX = 0.10, MIN_HITBOX = 0.0, MAX_HITBOX = 0.9;
 	public static volatile double hitboxExtra = DEFAULT_HITBOX;
 
 	// --- AimAssist: a soft pull toward a recently engaged target inside the FOV cone.
@@ -66,6 +82,34 @@ public final class MirageConfig {
 	public static int eatAt = DEFAULT_EAT_AT, reconnectSeconds = DEFAULT_RECONNECT_SECONDS;
 	public static final int DEFAULT_LOG_HP = 6;
 	public static int logHp = DEFAULT_LOG_HP;
+	public static boolean anchorTotem = true;
+	public static boolean anchorReturn = true;
+	public static boolean reachCombo = false;
+	public static boolean reachSprint = false;
+	public static boolean hbInvisible = false;
+	public static boolean hbWeapon = false;
+	public static volatile int anchorDelay = 2;
+	public static volatile int crystalDelay = 2;
+	public static volatile int crystalMargin = 1;
+	public static volatile int webCooldown = 30;
+	public static volatile int drainCooldown = 12;
+	public static volatile int xbowDelay = 2;
+	public static volatile int cartLead = 12;
+	public static volatile double blockExtra = 0;
+	public static volatile double hbDistance = 0;
+	public static volatile double hbHeight = 0.1;
+	public enum Highlight {
+		TINT("Tint"), MODEL("Model"), BOTH("Model + Tint");
+		public final String label;
+		Highlight(String label){this.label=label;}
+		public Highlight next(){return values()[(ordinal()+1)%values().length];}
+		static Highlight read(Properties p,String id,Highlight fallback){
+			try{return valueOf(p.getProperty(id,fallback.name()));}catch(IllegalArgumentException ex){return fallback;}
+		}
+	}
+	public static Highlight entityStyle=Highlight.BOTH,blockStyle=Highlight.TINT;
+	public static boolean entityLines;
+	public static boolean anchorSafe = true;
 	public static boolean logLastTotem = true;
 	public static volatile int totemHearts = DEFAULT_TOTEM_HEARTS;
 	public enum TotemMode {
@@ -79,10 +123,12 @@ public final class MirageConfig {
 	// --- Theme colour (24-bit RGB). ONE hex drives every themed colour: the render colours below and the GUI
 	// accents (gui.ClickGuiScreen). Editable in-game (MISC → Theme) or here. Default: Mirage purple.
 	public static final int DEFAULT_THEME = 0xB46BFF;
+	public static volatile boolean anarchy;
+	public static volatile boolean clickSounds=true;
 	public static volatile int themeColor = DEFAULT_THEME;
 
-	// --- Render colours (ARGB), DERIVED from themeColor by applyTheme(): Hitbox ESP strokes a
-	// box, tracers draw a line. Don't set these directly — set themeColor and call applyTheme().
+	// --- Render colours (ARGB), DERIVED from themeColor by applyTheme(): Hitbox ESP outlines boxes. WORLD highlights models and
+	// selected blocks, tracers draw a line. Don't set these directly — set themeColor and call applyTheme().
 	public static volatile int espColor = 0xFF000000 | DEFAULT_THEME;
 	public static volatile int tracerColor = 0xFF000000 | DEFAULT_THEME;
 
@@ -118,19 +164,23 @@ public final class MirageConfig {
 	}
 
 	public static final TargetMask chamsTargets = new TargetMask(true, false, false);
-	public static final TargetMask espTargets = new TargetMask(true, false, false);
 	public static final TargetMask tracerTargets = new TargetMask(true, false, false);
+	private static TargetMask livingTargets(){
+		var mask=new TargetMask(true,true,true);
+		mask.trial=true;
+		return mask;
+	}
+	public static final TargetMask triggerTargets=livingTargets(),tapTargets=livingTargets();
 	public static final TargetMask aimTargets = new TargetMask(true, false, false);
 	public static final TargetMask hitboxTargets = new TargetMask(true, false, false);
 
 	/** The target mask for a module, or null if it has none. */
 	public static TargetMask targetsFor(Module m) {
+		if (m == Modules.TRIGGERBOT) return triggerTargets;
+		if (m == Modules.WTAP) return tapTargets;
 		if (m == Modules.AIMASSIST) return aimTargets;
 		if (m == Modules.CHAMS) {
 			return chamsTargets;
-		}
-		if (m == Modules.ESP) {
-			return espTargets;
 		}
 		if (m == Modules.TRACERS) {
 			return tracerTargets;
@@ -142,12 +192,38 @@ public final class MirageConfig {
 	}
 
 	private static Path file;
+	public static final Set<String> blocks = new LinkedHashSet<>(), entities = new LinkedHashSet<>();
+
+	private static void selections(Properties p, String key, Set<String> ids) {
+		for (String id : p.getProperty(key, "").split(",")) if (!id.isBlank()) ids.add(id.trim());
+	}
+
+	static Path profiles() { return file.resolveSibling("mirage-configs"); }
 
 	public static void reset() {
+		Layout.reset();
+		blocks.clear(); entities.clear();
 		SkybaseClient.config().load(new Properties());
 		reachExtra = DEFAULT_REACH_EXTRA;
 		velHorizontal = DEFAULT_VEL_H;
 		velVertical = DEFAULT_VEL_V;
+		velGround = true;
+		velAir = true;
+		velSkipLiquid = false;
+		velSkipSneak = false;
+		triggerWeapon = false;
+		triggerHold = false;
+		triggerAllies = false;
+		triggerShield = false;
+		triggerInvis = false;
+		tapWeapon = false;
+		tapGround = false;
+		tapAllies = false;
+		aimWeapon = false;
+		aimAllies = false;
+		aimHold = false;
+		tapTicks = 1;
+		triggerRange = 0;
 		velJitter = true;
 		hitboxExtra = DEFAULT_HITBOX;
 		aimStrength = DEFAULT_AIM_STRENGTH;
@@ -158,13 +234,35 @@ public final class MirageConfig {
 		eatAt = DEFAULT_EAT_AT;
 		reconnectSeconds = DEFAULT_RECONNECT_SECONDS;
 		logHp = DEFAULT_LOG_HP;
+		anchorTotem = true;
+		anchorReturn = true;
+		reachCombo = false;
+		reachSprint = false;
+		hbInvisible = false;
+		hbWeapon = false;
+		anchorDelay = 2;
+		crystalDelay = 2;
+		crystalMargin = 1;
+		webCooldown = 30;
+		drainCooldown = 12;
+		xbowDelay = 2;
+		cartLead = 12;
+		blockExtra = 0;
+		hbDistance = 0;
+		hbHeight = 0.1;
+		entityStyle=Highlight.BOTH;blockStyle=Highlight.TINT;
+		entityLines=false;
+		anchorSafe = true;
 		logLastTotem = true;
 		totemHearts = DEFAULT_TOTEM_HEARTS;
 		totemMode = TotemMode.INSTANT;
+		anarchy = false;
+		clickSounds=true;
 		themeColor = DEFAULT_THEME;
 		applyTheme();
 		trialSpawners = trialMobs = trialNormalVaults = trialOminousVaults = trialAlerts = true;
-		for (TargetMask t : new TargetMask[] { chamsTargets, espTargets, tracerTargets, aimTargets, hitboxTargets }) {
+		for(var t : new TargetMask[]{triggerTargets,tapTargets})t.players=t.mobs=t.trial=t.other=true;
+		for (TargetMask t : new TargetMask[] { chamsTargets, tracerTargets, aimTargets, hitboxTargets }) {
 			t.trial = false;
 			t.players = true;
 			t.mobs = false;
@@ -181,15 +279,24 @@ public final class MirageConfig {
 	public static String load(Path path) {
 		file = path;
 		reset();
-		if (!Files.exists(path)) {
-			return null;
-		}
 		Properties p = new Properties();
-		try (Reader r = Files.newBufferedReader(path, StandardCharsets.UTF_8)) {
+		if (Files.exists(path)) try (Reader r = Files.newBufferedReader(path, StandardCharsets.UTF_8)) {
 			p.load(r);
 		} catch (IOException e) {
 			return "Could not read " + path + ": " + e;
 		}
+		if (Files.exists(path)) read(p);
+		try {
+			Layout.load(path.resolveSibling("mirage-layout.properties"),p);
+		} catch(IOException e) {
+			return "Could not read layout: "+e;
+		}
+		return null;
+	}
+
+	private static void read(Properties p) {
+		selections(p,"world.blocks",blocks);
+		selections(p,"world.entities",entities);
 		SkybaseClient.config().load(p);
 		Set<String> on = new LinkedHashSet<>();
 		for (String id : p.getProperty("enabled", "").split(",")) {
@@ -204,6 +311,23 @@ public final class MirageConfig {
 		reachExtra = clampD(dbl(p, "reachExtra", DEFAULT_REACH_EXTRA), MIN_REACH_EXTRA, MAX_REACH_EXTRA);
 		velHorizontal = clampI(intt(p, "velHorizontal", DEFAULT_VEL_H), MIN_VEL, MAX_VEL);
 		velVertical = clampI(intt(p, "velVertical", DEFAULT_VEL_V), MIN_VEL, MAX_VEL);
+		velGround = bool(p,"velGround",true);
+		velAir = bool(p,"velAir",true);
+		velSkipLiquid = bool(p,"velSkipLiquid",false);
+		velSkipSneak = bool(p,"velSkipSneak",false);
+		triggerWeapon = bool(p,"triggerWeapon",false);
+		triggerHold = bool(p,"triggerHold",false);
+		triggerAllies = bool(p,"triggerAllies",false);
+		triggerShield = bool(p,"triggerShield",false);
+		triggerInvis = bool(p,"triggerInvis",false);
+		tapWeapon = bool(p,"tapWeapon",false);
+		tapGround = bool(p,"tapGround",false);
+		tapAllies = bool(p,"tapAllies",false);
+		aimWeapon = bool(p,"aimWeapon",false);
+		aimAllies = bool(p,"aimAllies",false);
+		aimHold = bool(p,"aimHold",false);
+		tapTicks = clampI(intt(p,"tapTicks",1),1,5);
+		triggerRange = clampI(intt(p,"triggerRange",0),0,60);
 		velJitter = bool(p, "velJitter", true);
 		hitboxExtra = clampD(dbl(p, "hitboxExtra", DEFAULT_HITBOX), MIN_HITBOX, MAX_HITBOX);
 		aimStrength = clampD(dbl(p, "aimStrength", DEFAULT_AIM_STRENGTH), MIN_AIM_STRENGTH, MAX_AIM_STRENGTH);
@@ -215,14 +339,35 @@ public final class MirageConfig {
 		eatAt = clampI(intt(p, "eatAt", DEFAULT_EAT_AT), 1, 19);
 		reconnectSeconds = clampI(intt(p, "reconnectSeconds", DEFAULT_RECONNECT_SECONDS), 1, 60);
 		logHp = clampI(intt(p, "logHp", DEFAULT_LOG_HP), 0, 20);
+		anchorTotem = bool(p,"anchorTotem",true);
+		anchorReturn = bool(p,"anchorReturn",true);
+		reachCombo = bool(p,"reachCombo",false);
+		reachSprint = bool(p,"reachSprint",false);
+		hbInvisible = bool(p,"hbInvisible",false);
+		hbWeapon = bool(p,"hbWeapon",false);
+		anchorDelay = clampI(intt(p,"anchorDelay",2),1,8);
+		crystalDelay = clampI(intt(p,"crystalDelay",2),1,10);
+		crystalMargin = clampI(intt(p,"crystalMargin",1),0,10);
+		webCooldown = clampI(intt(p,"webCooldown",30),5,100);
+		drainCooldown = clampI(intt(p,"drainCooldown",12),4,50);
+		xbowDelay = clampI(intt(p,"xbowDelay",2),1,6);
+		cartLead = clampI(intt(p,"cartLead",12),4,20);
+		blockExtra = clampD(dbl(p,"blockExtra",0),-1.5,1.5);
+		hbDistance = clampD(dbl(p,"hbDistance",0),0,6);
+		hbHeight = clampD(dbl(p,"hbHeight",hitboxExtra),0,0.9);
+		entityStyle=Highlight.read(p,"entityStyle",Highlight.BOTH);
+		blockStyle=Highlight.read(p,"blockStyle",Highlight.TINT);
+		entityLines=bool(p,"entityLines",false);
+		anchorSafe = bool(p,"anchorSafe",true);
 		logLastTotem = bool(p, "logLastTotem", true);
 		totemHearts = clampI(intt(p, "totemHearts", DEFAULT_TOTEM_HEARTS), 1, 10);
 		for (var mode : TotemMode.values())
 			if (mode.label.equalsIgnoreCase(p.getProperty("totemMode", "").trim())) totemMode = mode;
+		anarchy = bool(p,"theme.anarchy",false);
+		clickSounds=bool(p,"ui.clickSounds",true);
 		themeColor = parseHex(p.getProperty("themeColor"), DEFAULT_THEME);
 		applyTheme();
 		loadMask(p, "chams", chamsTargets);
-		loadMask(p, "esp", espTargets);
 		loadMask(p, "tracers", tracerTargets);
 		loadMask(p, "aimassist", aimTargets);
 		trialSpawners = bool(p, "trial.spawners", true);
@@ -231,8 +376,9 @@ public final class MirageConfig {
 		trialNormalVaults = bool(p, "trial.vaults", true);
 		trialOminousVaults = bool(p, "trial.ominousVaults", trialNormalVaults);
 		trialAlerts = bool(p, "trial.alerts", true);
+		loadMask(p,"triggerbot",triggerTargets);
+		loadMask(p,"wtap",tapTargets);
 		loadMask(p, "hitbox", hitboxTargets);
-		return null;
 	}
 
 	/** A target mask is stored as a comma list of the enabled categories, e.g. {@code target.chams=players,mobs}. */
@@ -277,6 +423,7 @@ public final class MirageConfig {
 		}
 		try {
 			Files.createDirectories(file.getParent());
+			Layout.save(file.resolveSibling("mirage-layout.properties"));
 			try (Writer w = Files.newBufferedWriter(file, StandardCharsets.UTF_8)) {
 				w.write("# Mirage (scripted-video client). Gated modules run everywhere except the hardcoded PvP\n");
 				w.write("# BLACKLIST (compiled into the mod, not here); blacklisted servers refuse to connect.\n\n");
@@ -292,18 +439,56 @@ public final class MirageConfig {
 				w.write("reachExtra=" + reachExtra + "   # extra blocks of reach; ~3.0 + this\n");
 				w.write("velHorizontal=" + velHorizontal + "   # %% of horizontal knockback kept (100 = normal)\n");
 				w.write("velVertical=" + velVertical + "   # %% of vertical knockback kept\n");
+				w.write("velGround=" + velGround + "\n");
+				w.write("velAir=" + velAir + "\n");
+				w.write("velSkipLiquid=" + velSkipLiquid + "\n");
+				w.write("velSkipSneak=" + velSkipSneak + "\n");
+				w.write("triggerWeapon=" + triggerWeapon + "\n");
+				w.write("triggerHold=" + triggerHold + "\n");
+				w.write("triggerAllies=" + triggerAllies + "\n");
+				w.write("triggerShield=" + triggerShield + "\n");
+				w.write("triggerInvis=" + triggerInvis + "\n");
+				w.write("tapWeapon=" + tapWeapon + "\n");
+				w.write("tapGround=" + tapGround + "\n");
+				w.write("tapAllies=" + tapAllies + "\n");
+				w.write("aimWeapon=" + aimWeapon + "\n");
+				w.write("aimAllies=" + aimAllies + "\n");
+				w.write("aimHold=" + aimHold + "\n");
+				w.write("tapTicks=" + tapTicks + "\n");
+				w.write("triggerRange=" + triggerRange + "\n");
 				w.write("velJitter=" + velJitter + "\n");
 				w.write("eatAt=" + eatAt + "\nreconnectSeconds=" + reconnectSeconds + "\n");
+				w.write("anchorTotem=" + anchorTotem + "\n");
+				w.write("anchorReturn=" + anchorReturn + "\n");
+				w.write("reachCombo=" + reachCombo + "\n");
+				w.write("reachSprint=" + reachSprint + "\n");
+				w.write("hbInvisible=" + hbInvisible + "\n");
+				w.write("hbWeapon=" + hbWeapon + "\n");
+				w.write("anchorDelay=" + anchorDelay + "\n");
+				w.write("crystalDelay=" + crystalDelay + "\n");
+				w.write("crystalMargin=" + crystalMargin + "\n");
+				w.write("webCooldown=" + webCooldown + "\n");
+				w.write("drainCooldown=" + drainCooldown + "\n");
+				w.write("xbowDelay=" + xbowDelay + "\n");
+				w.write("cartLead=" + cartLead + "\n");
+				w.write("blockExtra=" + blockExtra + "\n");
+				w.write("hbDistance=" + hbDistance + "\n");
+				w.write("hbHeight=" + hbHeight + "\n");
+				w.write("entityStyle="+entityStyle+"\nblockStyle="+blockStyle+"\n");
+				w.write("entityLines="+entityLines+"\n");
+				w.write("anchorSafe=" + anchorSafe + "\n");
 				w.write("logHp=" + logHp + "\nlogLastTotem=" + logLastTotem + "\n");
 				w.write("totemHearts=" + totemHearts + "\n");
 				w.write("totemMode=" + totemMode.label + "\n");
-				w.write("hitboxExtra=" + hitboxExtra + "   # blocks added to entity pick radius\n");
+				w.write("hitboxExtra=" + hitboxExtra + "   # extra width per side for a standing player\n");
 				w.write("aimStrength=" + aimStrength + "   # fraction of the angle to a target closed per tick (soft)\n");
 				w.write("aimFov=" + aimFov + "   # max degrees off-centre a target may be and still be assisted\n");
 				w.write("aimRange=" + aimRange + "   # blocks of assist range\n");
 				w.write("\naxeHoldMs=" + axeHoldMs + "\nmaceHoldMs=" + maceHoldMs + "\n");
 				w.write("\n# added keep-alive and transaction delay in milliseconds\npingDelayMs=" + pingDelayMs + "\n");
 				w.write("# Theme hex (RRGGBB) for tracer/esp and GUI accents\n");
+				w.write("ui.clickSounds="+clickSounds+"\n");
+				w.write("theme.anarchy=" + anarchy + "\n");
 				w.write("themeColor=" + String.format("%06X", themeColor & 0xFFFFFF) + "\n");
 				w.write("\n# trial chamber markers and alerts\n");
 				w.write("trial.spawners=" + trialSpawners + "\n");
@@ -314,8 +499,11 @@ public final class MirageConfig {
 				w.write("\n# target categories (comma list: players,mobs,trial,other)\n");
 				w.write("target.aimassist=" + maskString(aimTargets) + "\n");
 				w.write("target.chams=" + maskString(chamsTargets) + "\n");
-				w.write("target.esp=" + maskString(espTargets) + "\n");
+				w.write("world.blocks=" + String.join(",",blocks) + "\n");
+				w.write("world.entities=" + String.join(",",entities) + "\n");
 				w.write("target.tracers=" + maskString(tracerTargets) + "\n");
+				w.write("target.triggerbot=" + maskString(triggerTargets) + "\n");
+				w.write("target.wtap=" + maskString(tapTargets) + "\n");
 				w.write("target.hitbox=" + maskString(hitboxTargets) + "\n");
 			}
 		} catch (IOException e) {
@@ -331,7 +519,8 @@ public final class MirageConfig {
 
 	private static double dbl(Properties p, String k, double def) {
 		try {
-			return Double.parseDouble(p.getProperty(k, "" + def).trim());
+			double value=Double.parseDouble(p.getProperty(k, "" + def).split("#",2)[0].trim());
+			return Double.isFinite(value)?value:def;
 		} catch (NumberFormatException e) {
 			return def;
 		}
@@ -354,7 +543,7 @@ public final class MirageConfig {
 
 	private static int intt(Properties p, String k, int def) {
 		try {
-			return Integer.parseInt(p.getProperty(k, "" + def).trim());
+			return Integer.parseInt(p.getProperty(k, "" + def).split("#",2)[0].trim());
 		} catch (NumberFormatException e) {
 			return def;
 		}

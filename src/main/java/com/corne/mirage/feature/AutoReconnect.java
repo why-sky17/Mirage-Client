@@ -101,6 +101,7 @@ public final class AutoReconnect {
 		var target = server;
 		cancel();
 		retrying = true;
+		com.corne.mirage.Practice.disconnectedBy("autoreconnect");
 		ConnectScreen.startConnecting(new TitleScreen(), mc, ServerAddress.parseString(target.ip), target, false, null);
 	}
 }

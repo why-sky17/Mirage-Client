@@ -33,7 +33,10 @@ public abstract class VelocityMixin {
 	@Redirect(method = "handleSetEntityMotion",
 			at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;lerpMotion(Lnet/minecraft/world/phys/Vec3;)V"))
 	private void mirage$velocity(Entity entity, Vec3 motion) {
-		if (Mirage.active(Modules.VELOCITY) && entity == Minecraft.getInstance().player) {
+		if (Mirage.active(Modules.VELOCITY) && entity == Minecraft.getInstance().player
+				&& (entity.onGround() ? MirageConfig.velGround : MirageConfig.velAir)
+				&& (!MirageConfig.velSkipLiquid || !entity.isInWater() && !entity.isInLava())
+				&& (!MirageConfig.velSkipSneak || !entity.isShiftKeyDown())) {
 			double h = frac(MirageConfig.velHorizontal);
 			double v = frac(MirageConfig.velVertical);
 			entity.lerpMotion(new Vec3(motion.x * h, motion.y * v, motion.z * h));

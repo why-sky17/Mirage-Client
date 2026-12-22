@@ -73,7 +73,7 @@ public final class AutoEat {
 			return;
 		}
 		if (cooldown > 0) { cooldown--; return; }
-		if (!active || !available || p.isUsingItem() || mc.options.keyUse.isDown()
+		if (!active || !available || AutoCombat.occupied(p) || p.isUsingItem() || mc.options.keyUse.isDown()
 				|| !hungry(p.getFoodData().getFoodLevel(), MirageConfig.eatAt)) return;
 		int selected = inv.getSelectedSlot();
 		int source = suitable(inv.getItem(selected)) ? selected : -1;

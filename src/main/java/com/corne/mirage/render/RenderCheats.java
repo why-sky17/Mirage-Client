@@ -20,8 +20,6 @@ import net.minecraft.world.phys.Vec3;
  */
 public final class RenderCheats {
 
-	private static final double FILL_INSET = 0.02;
-	private static final float EDGE = 2.0F;
 	/** How far out we bother drawing — well past normal combat range, under render distance. */
 	private static final double RANGE = 128.0;
 	/** Tracers fan out from this far in front of the eye (at the crosshair), never from the eye itself. */
@@ -41,10 +39,10 @@ public final class RenderCheats {
 			return;
 		}
 
-		boolean esp = Modules.ESP.enabled;
+		boolean esp = Mirage.active(Modules.ESP) && mc.debugEntries.isCurrentlyEnabled(
+				net.minecraft.client.gui.components.debug.DebugScreenEntries.ENTITY_HITBOXES);
 		boolean tracers = Modules.TRACERS.enabled;
-		double hbExtra = Modules.HITBOX.enabled ? com.corne.mirage.Practice.hitboxExtra() : 0.0;
-
+		boolean selections = Mirage.active(Modules.ENTITY_ESP);
 		float pt = mc.getDeltaTracker().getGameTimeDeltaPartialTick(false);
 		Vec3 cam = mc.gameRenderer.mainCamera().position();
 		// Tracers start at the crosshair, not the eye. A gizmo line from the exact camera origin sits on the near
@@ -55,23 +53,31 @@ public final class RenderCheats {
 		double r2 = RANGE * RANGE;
 
 		try (var collecting = mc.levelRenderer.collectPerFrameRenderThreadGizmos()) {
-			if (esp || tracers) for (Entity e : mc.level.entitiesForRendering()) {
+			WorldHighlights.collect(cam);
+			if (esp || selections || tracers) for (Entity e : mc.level.entitiesForRendering()) {
 				if (e == mc.player || e == mc.getCameraEntity() || !e.isAlive()) {
 					continue;
 				}
 				if (e.distanceToSqr(mc.player) > r2) {
 					continue;
 				}
-				boolean wEsp = esp && TrialTargets.matches(MirageConfig.espTargets, e);
-				boolean wTracer = tracers && TrialTargets.matches(MirageConfig.tracerTargets, e);
-				if (!wEsp && !wTracer) continue;
+				boolean wEsp = esp && e instanceof net.minecraft.world.entity.player.Player && !e.isSpectator();
+				boolean selected = selections && Chams.selected(e);
+				boolean marker = selected && (MirageConfig.entityStyle==MirageConfig.Highlight.TINT
+						|| MirageConfig.entityStyle==MirageConfig.Highlight.BOTH && !(e instanceof net.minecraft.world.entity.LivingEntity));
+				boolean wTracer = selected && MirageConfig.entityLines || tracers && TrialTargets.matches(MirageConfig.tracerTargets, e);
+				if (!wEsp && !marker && !wTracer) continue;
 				// Shift the tick-position box to the frame's interpolated position — this is what makes it smooth.
 				Vec3 shift = e.getPosition(pt).subtract(e.position());
 				AABB box = e.getBoundingBox().move(shift);
 
 				if (wEsp) {
-					double extra = hbExtra > 0 && TrialTargets.matches(MirageConfig.hitboxTargets, e) ? hbExtra : 0;
-					Gizmos.cuboid(box.inflate(extra), GizmoStyle.stroke(MirageConfig.espColor, EDGE)).setAlwaysOnTop();
+					var bounds = e.getBoundingBox();
+					if (!MirageConfig.hbInvisible) bounds = com.corne.mirage.feature.Combat.pickBox(e,bounds);
+					Gizmos.cuboid(bounds.move(shift),GizmoStyle.stroke(MirageConfig.espColor,1.0F)).setAlwaysOnTop();
+				}
+				if (marker) {
+					Gizmos.cuboid(box,GizmoStyle.fill(0x55000000 | (MirageConfig.espColor&0xffffff))).setAlwaysOnTop();
 				}
 				if (wTracer) {
 					// Aim at the target's mid-height (eye-ish), not the box centre, so the line reads as a lock-on.

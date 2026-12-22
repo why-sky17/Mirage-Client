@@ -29,6 +29,7 @@ public abstract class TrialLootMixin {
 			target = "Lcom/corne/mirage/scanner/Esp;submitAabbVolumes(Ljava/util/List;)V"), index = 0)
 	private static List<Esp.AabbVolume> mirage$lootMarkers(List<Esp.AabbVolume> marks) {
 		TrialLoot.LIVE.colour(marks);
-		return marks;
+		com.corne.mirage.render.WorldHighlights.trial(marks);
+		return List.of();
 	}
 }

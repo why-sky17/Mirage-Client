@@ -24,6 +24,10 @@ public final class Cosmetics {
 		if (p == null) {
 			return;
 		}
+		if (BreachSwap.fallingStrike(mc,p)) {
+			if (p.isSprinting()) p.setSprinting(false);
+			return;
+		}
 		if (com.corne.mirage.Mirage.active(Modules.SPRINT) && p.input.hasForwardImpulse() && !p.isSprinting() && !p.isUsingItem()
 				&& !p.isShiftKeyDown()
 				&& (p.getFoodData().getFoodLevel() > 6 || p.getAbilities().mayfly)) {

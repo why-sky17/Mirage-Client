@@ -29,6 +29,14 @@ import net.minecraft.world.entity.player.Player;
 @Mixin(Player.class)
 public abstract class PlayerReachMixin {
 
+	@Inject(method = "blockInteractionRange", at = @At("RETURN"), cancellable = true)
+	private void mirage$blockReach(CallbackInfoReturnable<Double> cir) {
+		Player self = (Player)(Object)this;
+		var local = Minecraft.getInstance().player;
+		if(local!=null && self.getUUID().equals(local.getUUID()) && com.corne.mirage.feature.Combat.reachAllowed(local))
+			cir.setReturnValue(cir.getReturnValueD()+MirageConfig.blockExtra);
+	}
+
 	@Inject(method = "entityInteractionRange", at = @At("RETURN"), cancellable = true)
 	private void mirage$reach(CallbackInfoReturnable<Double> cir) {
 		Player self = (Player) (Object) this;
@@ -36,7 +44,7 @@ public abstract class PlayerReachMixin {
 		if (local == null || !self.getUUID().equals(local.getUUID())) {
 			return;
 		}
-		if (Mirage.active(Modules.REACH)) {
+		if (com.corne.mirage.feature.Combat.reachAllowed(local)) {
 			cir.setReturnValue(cir.getReturnValueD() + com.corne.mirage.Practice.reachExtra());
 		}
 	}

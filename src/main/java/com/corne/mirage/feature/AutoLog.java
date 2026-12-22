@@ -57,14 +57,16 @@ public final class AutoLog {
 		// The death-protection event can arrive before the consumed stack disappears.
 		if (poppedBy != p || !MirageConfig.logLastTotem || p.tickCount - popTick > 10) poppedBy = null;
 		boolean pop = poppedBy != null;
-		String reason = reason(p.getHealth(), MirageConfig.logHp, pop, pop && hasTotem(p));
+		String reason = reason(p.getHealth(), com.corne.mirage.Practice.lowHealthTest() ? 6 : MirageConfig.logHp, pop, pop && hasTotem(p));
 		if (reason == null) return false;
 		poppedBy = null;
 		// A kick can arrive in the same tick as the health update. Health wins.
 		AutoReconnect.pauseForAutoLog();
 		Modules.AUTO_LOG.enabled = false;
-		if (listener.getConnection().isConnected())
+		if (listener.getConnection().isConnected()) {
+			com.corne.mirage.Practice.disconnectedBy("autolog");
 			listener.getConnection().disconnect(Component.literal("Mirage AutoLog - " + reason + ". Rejoin manually to resume AutoReconnect."));
+		}
 		String error = MirageConfig.save();
 		if (error != null) Mirage.LOG.warn(error);
 		return true;

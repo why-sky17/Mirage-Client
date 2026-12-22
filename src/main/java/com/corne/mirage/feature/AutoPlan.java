@@ -1,0 +1,62 @@
+package com.corne.mirage.feature;
+
+import java.util.ArrayList;
+import java.util.List;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+
+public final class AutoPlan {
+    private AutoPlan(){}
+    public static boolean shields(BlockPos anchor,BlockPos cover,Vec3 feet,AABB player){
+        var box=new AABB(cover);
+        return !box.intersects(player) && box.clip(Vec3.atCenterOf(anchor),feet.add(0,.35,0)).isPresent();
+    }
+    public static double crystalDamage(double distance,double seen,net.minecraft.world.Difficulty difficulty,
+            double armor,double toughness,int protection,int resistance){
+        if(distance>12)return 0;
+        double impact=(1-distance/12)*seen;
+        double raw=42*(impact*impact+impact)+1;
+        double damage=switch(difficulty){
+            case PEACEFUL -> 0;
+            case EASY -> Math.min(raw,raw*.5+1);
+            case NORMAL -> raw;
+            case HARD -> raw*1.5;
+        };
+        double effective=Math.min(20,Math.max(armor*.2,armor-damage/(2+toughness*.25)));
+        return damage*(1-effective/25)*(1-Math.min(20,protection)/25d)*Math.max(0,1-.2*resistance);
+    }
+    public static float travel(long ms,int duration){
+        if(duration<=0 || ms>=duration)return 1;
+        if(ms<=0)return 0;
+        double t=(double)ms/duration;
+        return (float)(t*t*t*(10+t*(-15+6*t)));
+    }
+    public static boolean clearCorner(Vec3 eye,Vec3 point,AABB target){
+        var box=target.inflate(.01);
+        return !box.contains(eye) && !box.contains(point) && box.clip(eye,point).isEmpty();
+    }
+    // Reserve a tick each for the rail and cart. Leave slack for tick jitter.
+    public static int cartTravel(int flightTicks){return Math.clamp((flightTicks-2)*50-12,0,125);}
+    public static boolean intersectsCart(Vec3 from,Vec3 to,BlockPos rail){
+        var base=Vec3.atBottomCenterOf(rail);
+        var bounds=new AABB(base.x-.49,base.y+.0625,base.z-.49,
+                base.x+.49,base.y+.7625,base.z+.49);
+        return bounds.contains(from) || bounds.clip(from,to).isPresent();
+    }
+    public static Vec3 arrowStep(Vec3 velocity){
+        return velocity.scale(.99).add(0,-.05,0);
+    }
+    public static boolean crossesFire(Vec3 from,Vec3 to,BlockPos fire){
+        return new AABB(fire).deflate(.04).clip(from,to).isPresent();
+    }
+    // Visit potential fire blocks in order from the cart back towards the shooter.
+    public static List<BlockPos> fireCells(Vec3 from,Vec3 to,BlockPos cart){
+        var cells=new ArrayList<BlockPos>();
+        for(int i=1;i<40;i++){
+            var pos=BlockPos.containing(to.lerp(from,i/40d));
+            if(!pos.equals(cart) && !cells.contains(pos) && crossesFire(from,to,pos))cells.add(pos);
+        }
+        return cells;
+    }
+}

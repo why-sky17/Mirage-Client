@@ -1,6 +1,8 @@
 package com.corne.mirage.render;
 
 import java.util.List;
+import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState;
+import net.minecraft.client.renderer.block.MovingBlockRenderState;
 import com.corne.mirage.Mirage;
 import com.corne.mirage.MirageConfig;
 import com.corne.mirage.feature.TrialTargets;
@@ -28,18 +30,56 @@ import net.minecraft.client.renderer.state.level.LevelRenderState;
 public final class Chams {
 	public interface Frame {
 		List<EntityRenderState> mirage$models();
+		List<MovingBlockRenderState> mirage$blocks();
+		List<BlockEntityRenderState> mirage$special();
 	}
 
 	private TextureTarget depth;
+	public interface ColorState {
+		void mirage$color(int color);
+		int mirage$color();
+	}
+	private static final java.util.Map<net.minecraft.world.entity.player.Player,PlayerMotion> motion=new java.util.WeakHashMap<>();
+	public static boolean selected(net.minecraft.world.entity.Entity e){
+		return com.corne.mirage.Practice.entities().contains(net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).toString());
+	}
+
 
 	public static void extract(Camera camera, Frustum frustum, DeltaTracker delta, LevelRenderState level) {
 		var models = ((Frame) level).mirage$models();
 		models.clear();
-		boolean chams = Mirage.active(Modules.CHAMS);
-		boolean trial = Mirage.active(Modules.TRIAL) && MirageConfig.trialMobs;
-		if (!chams && !trial) return;
+		var blocks=((Frame)level).mirage$blocks();
+		blocks.clear();
+		var special=((Frame)level).mirage$special();
+		special.clear();
 		Minecraft mc = Minecraft.getInstance();
 		if (mc.level == null || mc.player == null) return;
+		if(Mirage.active(Modules.BLOCK_ESP) && MirageConfig.blockStyle!=MirageConfig.Highlight.TINT){
+			for(var pos:WorldHighlights.visibleBlocks()){
+				if(!frustum.isVisible(new net.minecraft.world.phys.AABB(pos)) || !mc.level.hasChunkAt(pos))continue;
+				var state=mc.level.getBlockState(pos);
+				if(!com.corne.mirage.Practice.blocks().contains(net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString()))continue;
+				if(state.hasBlockEntity()){
+					var be=mc.level.getBlockEntity(pos);
+					if(be!=null){
+						var extra=mc.getBlockEntityRenderDispatcher().tryExtractRenderState(be,delta.getGameTimeDeltaPartialTick(true),null,false);
+						if(extra!=null){extra.lightCoords=0xF000F0;special.add(extra);}
+					}
+				}
+				if(state.getRenderShape()!=net.minecraft.world.level.block.RenderShape.MODEL)continue;
+				var block=new MovingBlockRenderState();
+				block.blockPos=block.randomSeedPos=pos;
+				block.blockState=state;
+				block.biome=mc.level.getBiome(pos);
+				block.cardinalLighting=mc.level.cardinalLighting();
+				block.lightEngine=mc.level.getLightEngine();
+				blocks.add(block);
+			}
+		}
+		boolean chams = Mirage.active(Modules.CHAMS);
+		boolean trial = Mirage.active(Modules.TRIAL) && MirageConfig.trialMobs;
+		boolean custom=Mirage.active(Modules.ENTITY_ESP) && MirageConfig.entityStyle!=MirageConfig.Highlight.TINT;
+		if (!chams && !trial && !custom) { motion.clear(); return; }
 		var dispatcher = mc.getEntityRenderDispatcher();
 		var ticks = mc.level.tickRateManager();
 		// Traverse loaded entities independently of vanilla's wall occlusion and EntityCulling.
@@ -48,10 +88,27 @@ public final class Chams {
 					|| e.distanceToSqr(mc.player) > 128 * 128
 					|| !frustum.isVisible(e.getBoundingBox().inflate(2))) continue;
 			boolean textured = chams && TrialTargets.matches(MirageConfig.chamsTargets, e);
-			if (!textured && !(trial && TrialTracker.isTrialMob(e))) continue;
+			boolean red=trial && TrialTracker.isTrialMob(e);
+			boolean model=custom && selected(e);
+			boolean tint=model && MirageConfig.entityStyle==MirageConfig.Highlight.BOTH;
+			// A player selected by Chams keeps the skin and equipment colours, even with Entity ESP on.
+			if (textured && e instanceof net.minecraft.world.entity.player.Player) tint=false;
+			if (!textured && !red && !model) continue;
 			float pt = delta.getGameTimeDeltaPartialTick(!ticks.isEntityFrozen(e));
 			var state = dispatcher.extractEntity(e, pt);
-			prepare(state, !textured);
+			prepare(state, red && !tint);
+			if (tint) {
+				state.isInvisible=false;
+				if (state instanceof LivingEntityRenderState living) {
+					living.isInvisibleToPlayer=false;
+					((ColorState)living).mirage$color(MirageConfig.espColor);
+				}
+			}
+			if (e instanceof net.minecraft.world.entity.player.Player player && state instanceof LivingEntityRenderState living
+					&& !player.isPassenger() && !player.isSwimming() && !player.isFallFlying() && !player.isSleeping()) {
+				motion.computeIfAbsent(player,k->new PlayerMotion()).apply(living,mc.level.getGameTime(),pt,
+						player.getX(),player.getZ(),player.getYHeadRot(),player.yBodyRot);
+			}
 			models.add(state);
 		}
 	}
@@ -70,8 +127,10 @@ public final class Chams {
 
 	public void draw(GameRenderer game, EntityRenderDispatcher dispatcher, LevelRenderState level) {
 		var models = ((Frame) level).mirage$models();
-		if (models.isEmpty()) {
-			if (!Modules.CHAMS.enabled && !(Modules.TRIAL.enabled && MirageConfig.trialMobs)) close();
+		var blocks=((Frame)level).mirage$blocks();
+		var special=((Frame)level).mirage$special();
+		if (models.isEmpty() && blocks.isEmpty() && special.isEmpty()) {
+			close();
 			return;
 		}
 		var camera = level.cameraRenderState;
@@ -93,6 +152,20 @@ public final class Chams {
 			nodes.setUseImprovedTransparency(false);
 			var pose = new PoseStack();
 			var eye = camera.pos;
+			for(var block:blocks){
+				var pos=block.blockPos;
+				pose.pushPose();
+				pose.translate(pos.getX()-eye.x,pos.getY()-eye.y,pos.getZ()-eye.z);
+				nodes.submitMovingBlock(pose,block,EntityRenderState.NO_OUTLINE);
+				pose.popPose();
+			}
+			for(var extra:special){
+				var pos=extra.blockPos;
+				pose.pushPose();
+				pose.translate(pos.getX()-eye.x,pos.getY()-eye.y,pos.getZ()-eye.z);
+				Minecraft.getInstance().getBlockEntityRenderDispatcher().submit(extra,pose,nodes,camera);
+				pose.popPose();
+			}
 			for (var state : models) {
 				dispatcher.submit(state, camera, state.x - eye.x, state.y - eye.y, state.z - eye.z, pose, nodes);
 			}

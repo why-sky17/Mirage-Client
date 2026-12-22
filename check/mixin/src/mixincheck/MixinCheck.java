@@ -9,7 +9,7 @@ import net.fabricmc.loader.api.entrypoint.PreLaunchEntrypoint;
  * initialising it, and checks that both the vanilla target method and our handler are present on it. A mixin
  * that stops applying fails here loudly, which is what {@code defaultRequire: 1} and this check are for.
  *
- * <p>Targets verified: Reach ({@code Player.entityInteractionRange}), Hitboxes ({@code Entity.getPickRadius}),
+ * <p>Targets verified: Reach ({@code Player.entityInteractionRange}), Hitboxes ({@code ProjectileUtil.getEntityHitResult}),
  * Velocity ({@code ClientPacketListener.handleSetEntityMotion}), and the connection block
  * ({@code ConnectScreen.startConnecting}).
  */
@@ -26,7 +26,14 @@ public final class MixinCheck implements PreLaunchEntrypoint {
 			check(cl, tracker, "tick", "mirage$lootMarkers");
 			check(cl, tracker + "$CooldownFocus", "consider", "mirage$hidePending");
 			check(cl, "net.minecraft.world.entity.player.Player", "entityInteractionRange", "mirage$reach");
-			check(cl, "net.minecraft.world.entity.Entity", "getPickRadius", "mirage$hitbox");
+			check(cl, "net.minecraft.world.entity.player.Player", "blockInteractionRange", "mirage$blockReach");
+			check(cl, "net.minecraft.client.multiplayer.MultiPlayerGameMode", "useItemOn", "mirage$beforeUse");
+			check(cl, "net.minecraft.client.multiplayer.MultiPlayerGameMode", "useItemOn", "mirage$afterUse");
+			check(cl, "net.minecraft.client.renderer.debug.EntityHitboxDebugRenderer", "emitGizmos", "mirage$filter");
+			check(cl, "net.minecraft.world.entity.projectile.ProjectileUtil", "getEntityHitResult", "mirage$hitbox");
+			check(cl, "net.minecraft.client.renderer.entity.LivingEntityRenderer", "submit", "mirage$surface");
+			check(cl, "net.minecraft.client.renderer.entity.layers.EquipmentLayerRenderer", "renderLayers", "mirage$equipmentTint");
+			check(cl, "net.minecraft.client.renderer.entity.state.LivingEntityRenderState", "mirage$color", "mirage$color");
 			check(cl, "net.minecraft.client.renderer.entity.EntityRenderer", "createRenderState", "mirage$revealInvisible");
 			check(cl, "net.minecraft.client.multiplayer.ClientPacketListener", "handleSetEntityMotion", "mirage$velocity");
 			check(cl, "net.minecraft.client.multiplayer.ClientCommonPacketListenerImpl", "handleKeepAlive", "mirage$dispatchKeepAlive");

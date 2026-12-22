@@ -3,15 +3,15 @@
 </p>
 
 <h1 align="center">Mirage Client</h1>
-<p align="center"><strong>0.9.1 beta</strong> · Fabric · Minecraft Java Edition</p>
+<p align="center"><strong>0.9.2 beta</strong> · Fabric · Minecraft Java Edition</p>
 
-[**Download Mirage 0.9.1 beta**](https://github.com/why-sky17/Mirage-Client/releases/tag/v0.9.1-beta)
+[**Download Mirage 0.9.2 beta**](https://github.com/why-sky17/Mirage-Client/releases/tag/v0.9.2-beta)
 
 Mirage is a Fabric mod for Minecraft Java Edition. I built it for practice worlds and recording videos. You can set up a fight, film it with Freecam, or use a world seed to find a spot for your next shot.
 
 ## Getting started
 
-1. Check your Minecraft version in the launcher. Download **one Mirage jar** from the release assets. For Minecraft 26.3, pick `mirage-0.9.1-beta+mc26.3.jar`.
+1. Check your Minecraft version in the launcher. Download **one Mirage jar** from the release assets. For Minecraft 26.3, pick `mirage-0.9.2-beta+mc26.3.jar`.
 2. Install [Fabric Loader](https://fabricmc.net/use/installer/) 0.19.5. Put Mirage and [Fabric API](https://modrinth.com/mod/fabric-api) in your instance's `mods` folder.
 3. Launch Minecraft with Fabric and join a world. Press **Right Shift** to open Mirage or **F8** to turn off all modules. You can change both keys in Minecraft's Controls menu.
 

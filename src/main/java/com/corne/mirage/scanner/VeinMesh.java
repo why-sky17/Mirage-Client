@@ -22,9 +22,9 @@ import net.minecraft.world.phys.Vec3;
  * planes through the eye and the outline edges, independent of FOV or screen size.
  */
 final class VeinMesh implements Gizmo {
-	private record Piece(List<Vec3> points, int color, boolean line) {}
+	record Piece(List<Vec3> points, int color, boolean line) {}
 	private record Edge(Vec3 a, Vec3 b) {}
-	private record Shadow(Vec3 direction, double radius, List<Vec3> planes) {
+	record Shadow(Vec3 direction, double radius, List<Vec3> planes) {
 		boolean overlaps(Shadow other, Vec3 center, Vec3 half) {
 			double sum = radius + other.radius;
 			if (direction.distanceToSqr(other.direction) > sum * sum) return false;
@@ -52,13 +52,15 @@ final class VeinMesh implements Gizmo {
 
 	static void collect(List<OreScan.Vein> veins, Vec3 eye, int range, boolean pockets, LavaTexture lava, int tick) {
 		List<Cell> cells = new ArrayList<>();
+        boolean compact = !pockets && SkybaseClient.config().lowQuality;
 		for (var vein : veins) {
 			var v = vein.bounds();
 			double distance = Math.sqrt(eye.distanceToSqr((v.minX() + v.maxX()) * 0.5,
 					(v.minY() + v.maxY()) * 0.5, (v.minZ() + v.maxZ()) * 0.5));
-			int alpha = pockets ? LavaWarning.opacity(distance) : OreTint.opacity(distance, range);
+			int alpha = pockets ? LavaWarning.opacity(distance) : SeedFade.alpha(distance, range);
+            if (alpha == 0) continue;
 			long volume = (long) (v.maxX() - v.minX()) * (v.maxY() - v.minY()) * (v.maxZ() - v.minZ());
-			if (volume == vein.blocks().size() && (!pockets || volume == 1)) {
+			if (compact || volume == vein.blocks().size() && (!pockets || volume == 1)) {
 				cells.add(new Cell(new OreTint(v.minX(), v.minY(), v.minZ(),
 						v.maxX(), v.maxY(), v.maxZ(), v.argb(), eye, alpha, 0), null));
 				continue;
@@ -77,6 +79,7 @@ final class VeinMesh implements Gizmo {
 		}
 		cells.sort(Comparator.comparingDouble(c -> c.box.distanceSquared()));
 		List<Shadow> nearer = new ArrayList<>();
+        List<Piece> batch = new ArrayList<>();
 		for (Cell cell : cells) {
 			OreTint box = cell.box;
 			boolean animated = lava != null && box.distanceSquared() < 100;
@@ -97,7 +100,7 @@ final class VeinMesh implements Gizmo {
 			Vec3 half = new Vec3(box.x1() - box.x0(), box.y1() - box.y0(), box.z1() - box.z0()).scale(0.5);
 			Vec3 center = half.add(box.x0(), box.y0(), box.z0()).subtract(eye);
 			List<Vec3> planes = new ArrayList<>(rim.size());
-			int stroke = ARGB.color(pockets ? box.alpha() : Math.min(255, box.alpha() + 72), box.color());
+			int stroke = ARGB.color(pockets ? box.alpha() : Math.min(255, Math.min(box.alpha() * 2, box.alpha() + 72)), box.color());
 			for (Edge edge : rim) {
 				Vec3 normal = edge.a.subtract(eye).cross(edge.b.subtract(eye)).normalize();
 				planes.add(normal.dot(center) < 0 ? normal.scale(-1) : normal);
@@ -116,10 +119,11 @@ final class VeinMesh implements Gizmo {
 				if (visible.isEmpty()) break;
 			}
 			if (!visible.isEmpty()) {
-				Gizmos.addGizmo(new VeinMesh(visible)).setAlwaysOnTop();
+				batch.addAll(visible);
 				nearer.add(current);
-			}
-		}
+            }
+        }
+        if (!batch.isEmpty()) Gizmos.addGizmo(new VeinMesh(batch)).setAlwaysOnTop();
 	}
 
 	/** Adjacent front faces share a reversed edge. Cancel it to outline the silhouette once. */
@@ -139,7 +143,7 @@ final class VeinMesh implements Gizmo {
 	}
 
 	/** Each split emits the outside fragment once. Only the inside can still be covered. */
-	private static void subtract(Piece piece, Shadow shadow, Vec3 eye, List<Piece> output) {
+	static void subtract(Piece piece, Shadow shadow, Vec3 eye, List<Piece> output) {
 		List<Vec3> points = piece.points;
 		// Adjacent faces often touch a shadow without entering it. Splitting at
 		// that contact produces zero-length lines and zero-area polygons.

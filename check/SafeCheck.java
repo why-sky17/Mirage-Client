@@ -16,7 +16,7 @@ public final class SafeCheck {
 		assert MirageConfig.holdMs(12)==10 && MirageConfig.holdMs(13)==15;
 		MirageConfig.axeHoldMs = 0;
 		MirageConfig.maceHoldMs = 350;
-		var blocked = Set.of("reach", "hitbox", "velocity", "autototem", "breachswap", "pingspoof");
+		var blocked = Set.of("reach", "hitbox", "velocity", "pingspoof");
 		for (var m : Modules.ALL) if (m != Modules.SAFE) m.enabled = true;
 		assert Modules.toggle(Modules.SAFE);
 		for (var m : Modules.ALL) {

@@ -25,4 +25,4 @@ From the repository root in PowerShell, run one target first.
 python -X utf8 fabric-release.py 26.3
 ```
 
-Omit the version to build all four targets. The script runs headless mixin checks, validates jar metadata and class versions, and writes the jars to `out/0.9.1-beta/`. These checks do not exercise gameplay or GPU rendering.
+Omit the version to build all four targets. The script runs headless mixin checks, validates jar metadata and class versions, and writes the jars to `out/0.9.2-beta/`. These checks do not exercise gameplay or GPU rendering.

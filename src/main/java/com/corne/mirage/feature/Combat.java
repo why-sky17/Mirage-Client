@@ -47,8 +47,31 @@ public final class Combat {
 	private Combat() {
 	}
 
-	/** Recheck selection at aim time since a mob's origin may be learned after its first hit. */
+	private static long comboUntil;
+	private static int comboPlayer;
+	public static boolean reachAllowed(Player player){
+		return Mirage.active(Modules.REACH) && (!MirageConfig.reachSprint || player.isSprinting())
+				&& (!MirageConfig.reachCombo || player.getId()==comboPlayer && System.nanoTime()<comboUntil);
+	}
+	public static net.minecraft.world.phys.AABB pickBox(Entity e,net.minecraft.world.phys.AABB box){
+		var local=Minecraft.getInstance().player;
+		if(local==null || e==local || !e.level().isClientSide() || !Mirage.active(Modules.HITBOX))return box;
+		if(com.corne.mirage.Practice.testPlayers()){
+			return e instanceof Player?box.inflate(com.corne.mirage.Practice.hitboxExtra()):box;
+		}
+		if(!TrialTargets.matches(MirageConfig.hitboxTargets,e)
+				|| MirageConfig.hbDistance>0 && local.distanceToSqr(e)>MirageConfig.hbDistance*MirageConfig.hbDistance)return box;
+		var stack=local.getMainHandItem();
+		if(MirageConfig.hbWeapon && !weapon(stack))return box;
+		return box.inflate(box.getXsize()*MirageConfig.hitboxExtra/.6,
+				box.getYsize()*MirageConfig.hbHeight/1.8,box.getZsize()*MirageConfig.hitboxExtra/.6);
+	}
+
 	public static void onAttack(Entity target) {
+		if((target instanceof Player || target instanceof Mob) && Minecraft.getInstance().player!=null){
+			comboPlayer=Minecraft.getInstance().player.getId();
+			comboUntil=System.nanoTime()+1_000_000_000L;
+		}
 		if (!Mirage.active(Modules.AIMASSIST)) return;
 		if ((target instanceof Player || target instanceof Mob) && !(target instanceof LocalPlayer)) {
 			lastHit.put(target.getUUID(), System.currentTimeMillis());
@@ -59,6 +82,7 @@ public final class Combat {
 	private static double yawPull, pitchPull;
 
 	public static void clearTargets() {
+		comboUntil=0;
 		lastHit.clear();
 		tracking = null;
 	}
@@ -72,6 +96,7 @@ public final class Combat {
 			AutoTotem.tick(mc, p);
 			if (mc.gui.screen() instanceof net.minecraft.client.gui.screens.inventory.InventoryScreen) return;
 		}
+		if(AutoCombat.occupied(p)){tracking=null;return;}
 		triggerBot(mc, p);
 		aimAssist(mc, p);
 	}
@@ -79,11 +104,18 @@ public final class Combat {
 	// ----- TriggerBot: a fully-charged swing when the crosshair already rests on a living target -----
 
 	private static void triggerBot(Minecraft mc, LocalPlayer p) {
-		if (!Modules.TRIGGERBOT.enabled || p.isUsingItem()) {
+		if (!Modules.TRIGGERBOT.enabled || p.isUsingItem()
+				|| MirageConfig.triggerWeapon && !weapon(p.getMainHandItem())
+				|| MirageConfig.triggerHold && !mc.options.keyAttack.isDown()) {
 			return;
 		}
 		Entity target = mc.crosshairPickEntity;
-		if (!(target instanceof LivingEntity living) || living == p || !living.isAlive()) {
+		if (!(target instanceof LivingEntity living) || living == p || !living.isAlive()
+				|| !TrialTargets.matches(MirageConfig.triggerTargets,living)
+				|| MirageConfig.triggerAllies && p.isAlliedTo(living)
+				|| MirageConfig.triggerShield && living.isBlocking()
+				|| MirageConfig.triggerInvis && living.isInvisible()
+				|| MirageConfig.triggerRange>0 && p.distanceTo(living)>MirageConfig.triggerRange/10.0) {
 			return;
 		}
 		if (p.getAttackStrengthScale(0.0f) < 1.0f) {
@@ -138,6 +170,11 @@ public final class Combat {
 		inv.setSelectedSlot(hold.previous);
 	}
 
+	static boolean weapon(ItemStack stack) {
+		return isSword(stack) || stack.is(h->h.is(ItemTags.AXES)) || stack.is(net.minecraft.world.item.Items.MACE)
+				|| stack.is(net.minecraft.world.item.Items.TRIDENT);
+	}
+
 	static boolean isSword(ItemStack stack) {
 		return !stack.isEmpty() && stack.is(h -> h.is(ItemTags.SWORDS));
 	}
@@ -161,7 +198,9 @@ public final class Combat {
 			lastHit.clear(); // off means off — forget everything, so flipping it on starts clean
 			return;
 		}
-		if (p.isUsingItem() || mc.gui.screen() != null || mc.getCameraEntity() != p) {
+		if (p.isUsingItem() || mc.gui.screen() != null || mc.getCameraEntity() != p
+				|| MirageConfig.aimWeapon && !weapon(p.getMainHandItem())
+				|| MirageConfig.aimHold && !mc.options.keyAttack.isDown()) {
 			return;
 		}
 		// Forget anyone you haven't hit in the last 20s — they stop being a target.
@@ -181,6 +220,7 @@ public final class Combat {
 		double yawStep = 0, pitchStep = 0;
 		for (Entity e : mc.level.entitiesForRendering()) {
 			if (!(e instanceof LivingEntity other) || other == p || !other.isAlive() || other.isSpectator()
+					|| MirageConfig.aimAllies && p.isAlliedTo(other)
 					|| !lastHit.containsKey(other.getUUID()) || !TrialTargets.matches(MirageConfig.aimTargets, other)
 					|| p.distanceTo(other) > range) continue;
 

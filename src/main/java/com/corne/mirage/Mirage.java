@@ -82,7 +82,9 @@ public final class Mirage implements ClientModInitializer {
 		Modules.disableAll();
 		AutoReconnect.cancel();
 		AutoEat.tick(Minecraft.getInstance());
-		cancelLockedActions();
+		pingListener = null;
+		com.corne.mirage.feature.AutoTotem.cancel();
+		com.corne.mirage.feature.AutoCombat.cancel();
 		Combat.updateAxe(Minecraft.getInstance());
 		BreachSwap.tick(Minecraft.getInstance());
 		Combat.clearTargets();
@@ -94,14 +96,10 @@ public final class Mirage implements ClientModInitializer {
 
 	public static void toggle(Module m) {
 		if (!Modules.toggle(m)) return;
-		if (m == Modules.SAFE && m.enabled) cancelLockedActions();
+		com.corne.mirage.gui.SwitchFeedback.toggle(m,m.enabled);
+		if (m == Modules.SAFE && m.enabled) pingListener = null;
 		String error = MirageConfig.save();
 		if (error != null) LOG.warn(error);
-	}
-
-	private static void cancelLockedActions() {
-		pingListener = null;
-		com.corne.mirage.feature.AutoTotem.cancel();
 	}
 
 	@Override
@@ -127,7 +125,6 @@ public final class Mirage implements ClientModInitializer {
 				(graphics, delta) -> {
 					try {
 						MirageHud.render(graphics);
-						SkybaseClient.hud(graphics, Minecraft.getInstance());
 					} catch (Throwable t) {
 						LOG.error("Mirage: HUD render failed", t);
 					}
@@ -164,11 +161,13 @@ public final class Mirage implements ClientModInitializer {
 			pollModuleBinds();
 		}
 		// Classify trial spawns before AimAssist reads this tick's targets, including after a bind change.
+		com.corne.mirage.render.WorldHighlights.tick(mc);
 		SkybaseClient.tick(mc);
 		KillEffects.tick(mc);
 		if (AutoLog.tick(mc)) return;
 		AutoReconnect.tick(mc);
 		AutoEat.tick(mc);
+		com.corne.mirage.feature.AutoCombat.tick();
 		if (mc.level == null || mc.player == null) {
 			Freecam.off(); // never leave the camera detached across a disconnect
 			return;

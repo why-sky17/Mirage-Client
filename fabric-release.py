@@ -7,7 +7,7 @@ import os, json, sys, subprocess as sp, zipfile, urllib.request as url, shutil, 
 
 root = Path(__file__).resolve().parent
 os.chdir(root)
-version = "0.9.1-beta"
+version = "0.9.2-beta"
 meta = Path(os.environ["APPDATA"]) / "ModrinthApp/meta"
 jdk = Path(os.environ["JAVA_HOME"]) / "bin"
 cache = Path.home() / ".gradle/caches/modules-2/files-2.1"
@@ -162,6 +162,11 @@ def older_renderer(s, name, v):
             s = s.replace('"render", "mirage$fullbright"', '"updateLightTexture", "mirage$fullbright"')
     legacy = v != "26.2"
     if name == "Chams.java":
+        if legacy:
+            s = s.replace("delta.getGameTimeDeltaPartialTick(true),null,false", "delta.getGameTimeDeltaPartialTick(true),null")
+            s = s.replace("nodes.submitMovingBlock(pose,block,EntityRenderState.NO_OUTLINE)", "nodes.submitMovingBlock(pose,block)")
+        if v == "1.21.11":
+            s = s.replace("block.cardinalLighting=mc.level.cardinalLighting();", "block.level=mc.level;").replace("block.lightEngine=mc.level.getLightEngine();","")
         s = s.replace(
             "import com.mojang.renderpearl.api.GpuFormat;",
             "" if legacy else "import com.mojang.blaze3d.GpuFormat;",
@@ -359,6 +364,12 @@ def run(v):
     game = meta / "versions" / ver / (ver + ".jar")
     modmenu = Path(os.environ["MODMENU_JAR"]).resolve(strict=True)
     cp = [Path(x) for x in classpath(ver)] + list((d / "META-INF/jars").glob("*.jar")) + [modmenu]
+    # Compile against the same MixinExtras that Fabric Loader supplies at runtime.
+    loader = next(p for p in cp if p.name.startswith("fabric-loader-"))
+    with zipfile.ZipFile(loader) as archive:
+        extras = next(n for n in archive.namelist() if "mixinextras" in n.lower() and n.endswith(".jar"))
+        (d / "mixinextras.jar").write_bytes(archive.read(extras))
+    cp.append(d / "mixinextras.jar")
     classes = d / "classes"
     if classes.exists():
         shutil.rmtree(classes)
@@ -426,9 +437,10 @@ def intermediary_test(s):
             "ClientPacketListener": "net.minecraft.network.protocol.game.ClientGamePacketListener",
             "ClientCommonPacketListenerImpl": "net.minecraft.network.protocol.common.ClientCommonPacketListener",
             "KeyboardInput": "net.minecraft.client.player.ClientInput",
+            "EntityHitboxDebugRenderer": "net.minecraft.client.renderer.debug.DebugRenderer$SimpleDebugRenderer",
             "AbstractContainerScreen": "net.minecraft.client.gui.screens.inventory.MenuAccess",
         }
-        names = methods.get((owner, m[2])) or methods.get((base[owner.split(".")[-1]], m[2]), {m[2]})
+        names = methods.get((owner, m[2])) or methods.get((base.get(owner.split(".")[-1],""), m[2]), {m[2]})
         return "check(cl, " + m[1] + ', "' + "|".join(sorted(names)) + '"'
 
     s = re.sub(r'check\(cl, ("net\.minecraft\.[^"]+"|inventory), "([^"]+)"', translate, s)
@@ -475,7 +487,7 @@ def verify(v, d, jar, fab, ver):
         )
     report = (d / "test.log").read_text(errors="replace")
     print(v, report[-200:])
-    expected = 78 if v == "26.3" else 80
+    expected = 92 if v == "26.3" else 94
     if rc or f"MIXIN CHECK: {expected} passed, 0 failed" not in report:
         raise RuntimeError(d / "test.log")
 

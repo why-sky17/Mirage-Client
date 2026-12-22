@@ -48,6 +48,24 @@ public record BreachSwap(LocalPlayer owner, int source, int selected, int mace, 
 		return swap;
 	}
 
+	// Vanilla rejects sprinting criticals. Leave ordinary movement alone outside a charged descent.
+	static boolean fallingStrike(Minecraft mc, LocalPlayer p) {
+		if (!Mirage.active(Modules.BREACH_SWAP) || mc.gui.screen()!=null || p.isUsingItem()
+				|| p.onGround() || p.getDeltaMovement().y>=0 || p.isPassenger() || p.isInWater()
+				|| p.onClimbable() || p.getAbilities().flying || p.isFallFlying() || p.isSpectator()
+				|| p.getAttackStrengthScale(.5f)<=.9f || !Combat.isSword(p.getMainHandItem())
+				|| !(mc.crosshairPickEntity instanceof LivingEntity target) || !target.isAlive()
+				|| p.containerMenu!=p.inventoryMenu || !p.inventoryMenu.getCarried().isEmpty()) return false;
+		boolean free=false;
+		for(int i=0;i<9;i++){
+			var stack=p.getInventory().getItem(i);
+			if(breach(stack))return true;
+			free |= stack.isEmpty();
+		}
+		return free && (breach(p.getOffhandItem()) ||
+			find(p.inventoryMenu, InventoryMenu.INV_SLOT_START, InventoryMenu.INV_SLOT_END)>=0);
+	}
+
 	private static int find(InventoryMenu menu, int start, int end) {
 		for (int i = start; i < end; i++) if (breach(menu.getSlot(i).getItem())) return i;
 		return -1;

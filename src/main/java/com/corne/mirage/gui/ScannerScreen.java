@@ -47,7 +47,7 @@ final class ScannerScreen extends Screen {
 
 	@Override protected void init() {
 		cells.clear();
-		h = page == null ? 103 : page == Modules.SEEDRAY ? 229 : 161;
+		h = page == null ? 103 : page == Modules.SEEDRAY ? 246 : 161;
 		x = (width - WIDTH) / 2;
 		y = (height - h) / 2;
 		tab(0, 76, "SeedRay", Modules.SEEDRAY);
@@ -76,7 +76,7 @@ final class ScannerScreen extends Screen {
 			else cfg.search = next(cfg.search, 4, 8, 12, 16, 24, 32);
 		});
 		if (ores) {
-			button(180, 20, 88, "Fade", () -> cfg.fade = next(cfg.fade, 24, 32, 48, 64, 96, 128, 0));
+			button(180, 20, 88, "Fade", () -> cfg.fade = next(cfg.fade, 1, 4, 8, 12, 16, 24, 32, 48, 64, 96, 128, 192, 0));
 		}
 		List<String> types = ores ? List.of(SkybaseConfig.ORES) : SkybaseConfig.TYPES;
 		for (int i = 0; i < types.size(); i++) {
@@ -86,7 +86,8 @@ final class ScannerScreen extends Screen {
 			cells.add(new Cell(x + 4 + 133 * (i % 2), y + 40 + 17 * (i / 2), 131, name,
 					() -> cfg.toggle(key), key, null));
 		}
-		if (ores) button(137, 193, 131, "Lava warning", () -> cfg.lava = !cfg.lava);
+		if (ores) button(4, 210, 131, "Low Quality", () -> cfg.lowQuality = !cfg.lowQuality);
+		if (ores) button(137, 193, 131, "Lava overlay", cfg::cycleLava);
 	}
 
 	private String seedText() { return cfg.hasSeed() ? cfg.worldSeed.toString() : ""; }
@@ -140,16 +141,25 @@ final class ScannerScreen extends Screen {
 
 	@Override public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) {
 		refreshTheme();
-		g.fill(x + 3, y + 4, x + WIDTH + 3, y + h + 4, SHADOW);
-		g.fill(x - 1, y - 1, x + WIDTH + 1, y + h + 1, PANEL_EDGE);
-		g.fill(x, y, x + WIDTH, y + h, PANEL_BG);
-		g.fill(x, y, x + WIDTH, y + 17, TITLE_BOT);
+		boolean modern=MirageConfig.anarchy;
+		if (modern) {
+			g.fill(0,0,width,height,0x99050910);
+			round(g,x+1,y+3,WIDTH,h,SHADOW);
+			round(g,x-1,y-1,WIDTH+2,h+2,PANEL_EDGE);
+			round(g,x,y,WIDTH,h,PANEL_BG);
+		} else {
+			g.fill(x + 3, y + 4, x + WIDTH + 3, y + h + 4, SHADOW);
+			g.fill(x - 1, y - 1, x + WIDTH + 1, y + h + 1, PANEL_EDGE);
+			g.fill(x, y, x + WIDTH, y + h, PANEL_BG);
+			g.fill(x, y, x + WIDTH, y + 17, TITLE_BOT);
+		}
 		for (Cell c : cells) {
 			boolean hover = c.hit(mx, my);
 			boolean tab = c.y == y && c.w > 20;
 			boolean active = tab && page == c.tab;
-			if (active || hover) g.fill(c.x, c.y, c.x + c.w, c.y + 17, active ? ROW_ON : ROW_HOVER);
-			if (active) g.fill(c.x, c.y + 16, c.x + c.w, c.y + 17, ACCENT);
+			if (modern && (active || hover)) round(g,c.x+1,c.y+1,c.w-2,15,active?ROW_ON:ROW_HOVER);
+			else if (active || hover) g.fill(c.x, c.y, c.x + c.w, c.y + 17, active ? ROW_ON : ROW_HOVER);
+			if (active && !modern) g.fill(c.x, c.y + 16, c.x + c.w, c.y + 17, ACCENT);
 			int left = c.x + 6;
 			String label = c.text;
 			Boolean on = null;
@@ -163,27 +173,69 @@ final class ScannerScreen extends Screen {
 				left += 16;
 			} else switch (label) {
 				case "Enabled" -> on = page.enabled;
-				case "Lava warning" -> on = cfg.lava;
+				case "Low Quality" -> on = cfg.lowQuality;
+				case "Lava overlay" -> {
+					var mode=cfg.lavaMode();
+					label=switch(mode){
+						case SEA -> "Lava / Sea";
+						case BOTH -> "Lava / Both";
+						case POCKETS -> "Lava / Pockets";
+						case OFF -> "Lava / Off";
+					};
+					int rail=c.x+c.w-39;
+					g.fill(rail-1,c.y+3,rail+36,c.y+13,0xff0a0a10);
+					g.fill(rail,c.y+4,rail+35,c.y+12,mode==SkybaseConfig.LavaMode.OFF?0xff31323c:BIND_ACTIVE);
+					g.fill(rail,c.y+4,rail+35,c.y+5,0x64000000);
+					g.fill(rail,c.y+11,rail+35,c.y+12,0x32ffffff);
+					for(int i=0;i<3;i++)g.fill(rail+4+i*13,c.y+7,rail+5+i*13,c.y+9,TEXT_LABEL);
+					if(mode!=SkybaseConfig.LavaMode.OFF){
+						float stop=SwitchFeedback.position("lavaMode",stop(mode));
+						thumb(g,rail+1+Math.round(stop*13),c.y+4);
+					}
+				}
 				case "Radius" -> label += "  " + (page == Modules.SEEDRAY ? cfg.radius : cfg.search) + " ch";
 				case "Fade" -> label += cfg.fade == 0 ? "  off" : "  " + cfg.fade + " m";
-				default -> left = c.x + (c.w - font.width(label)) / 2;
+				default -> left = c.x + (c.w - font.width(ui(label))) / 2;
 			}
-			if (on != null) drawSwitch(g, c.x + c.w - 20, c.y + 4, on);
-			g.text(font, label, left, c.y + 4, active ? ACCENT : Boolean.FALSE.equals(on) ? TEXT_OFF : TEXT_ON, true);
+			if (on != null) drawSwitch(g, c.x + c.w - 20, c.y + 4, on,feedbackKey(c));
+			g.text(font, ui(label), left, c.y + 4, active ? ACCENT : Boolean.FALSE.equals(on) ? TEXT_OFF : TEXT_ON, !modern);
 		}
 		if (page == null) {
-			g.text(font, "World seed for SeedRay, Structures and TRIAL", x + 8, y + 24, TEXT_LABEL, true);
-			g.fill(x + 7, y + 37, x + WIDTH - 7, y + 57, BIND_BG);
+			g.text(font, ui("World seed for SeedRay, Structures and TRIAL"), x + 8, y + 24, TEXT_LABEL, !modern);
+			round(g,x+7,y+37,WIDTH-14,20,modern?0xff22242d:BIND_BG);
 			g.fill(x + 7, y + 56, x + WIDTH - 7, y + 57, ACCENT);
 		}
-		g.text(font, status(), x + 8, y + h - 13, TEXT_LABEL, true);
+		g.text(font, ui(page==Modules.SEEDRAY && mx>=x+180 && mx<x+268 && my>=y+20 && my<y+37 ? "Scroll for 1 m steps. Off shows all ores." : status()), x + 8, y + h - 13, TEXT_LABEL, !modern);
 		super.extractRenderState(g, mx, my, delta);
 	}
 
+	@Override public boolean mouseScrolled(double mx,double my,double horizontal,double vertical) {
+		for (Cell cell:cells) if (cell.text.equals("Fade") && cell.hit(mx,my)) {
+			cfg.fade = Math.clamp(cfg.fade + Double.compare(vertical,0),0,192);
+			save();
+			return true;
+		}
+		return super.mouseScrolled(mx,my,horizontal,vertical);
+	}
+
+	private static int stop(SkybaseConfig.LavaMode mode){
+		return mode==SkybaseConfig.LavaMode.SEA?0:mode==SkybaseConfig.LavaMode.POCKETS?2:1;
+	}
+	private Object feedbackKey(Cell c){
+		return c.text.equals("Enabled")?page:"scanner:"+(c.key==null?c.text:c.key);
+	}
 	@Override public boolean mouseClicked(MouseButtonEvent event, boolean doubled) {
 		if (event.button() == primary) for (Cell c : cells) {
 			if (c.hit(event.x(), event.y())) {
+				var previous=cfg.lavaMode();
 				c.click.run();
+				if(c.key!=null)SwitchFeedback.toggle(feedbackKey(c),page==Modules.SEEDRAY?cfg.oreOn(c.key):cfg.structureOn(c.key));
+				else if(c.text.equals("Enabled"))SwitchFeedback.toggle(page,page.enabled);
+				else if(c.text.equals("Low Quality"))SwitchFeedback.toggle(feedbackKey(c),cfg.lowQuality);
+				else if(c.text.equals("Lava overlay")){
+					SwitchFeedback.slide("lavaMode",stop(previous),stop(cfg.lavaMode()));
+					SwitchFeedback.click();
+				}
 				if (c.y != y) save();
 				return true;
 			}

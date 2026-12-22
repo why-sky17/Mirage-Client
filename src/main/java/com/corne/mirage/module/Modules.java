@@ -40,8 +40,14 @@ public final class Modules {
 			"Gently tracks visible targets for 20 seconds after you attack. Works with a stationary mouse. Keeps your pitch steady when aimed at the body.", false);
 
 	public static final Module WTAP = new Module("wtap", "WTap", Category.COMBAT, true,
-			"Releases forward for one tick after a sprint hit.", false);
-	public static final Module AUTO_TOTEM = new Module("autototem", "AutoTotem", Category.COMBAT, true,
+			"Releases forward for the selected number of ticks after a confirmed sprint hit.", false);
+	public static final Module AUTO_CRYSTAL = new Module("autocrystal", "AutoCrystal", Category.AUTO_COMBAT, true, null, false);
+	public static final Module AUTO_ANCHOR = new Module("autoanchor", "AutoAnchor", Category.AUTO_COMBAT, true, null, false);
+	public static final Module AUTO_XBOW = new Module("autoxbow", "AutoXbow", Category.AUTO_COMBAT, true, null, false);
+	public static final Module AUTO_CART = new Module("autocart", "AutoCart", Category.AUTO_COMBAT, true, null, false);
+	public static final Module AUTO_HITWEB = new Module("autohitweb", "AutoHitweb", Category.AUTO_COMBAT, true, null, false);
+	public static final Module AUTO_DRAIN = new Module("autodrain", "AutoDrain", Category.AUTO_COMBAT, true, null, false);
+	public static final Module AUTO_TOTEM = new Module("autototem", "AutoTotem", Category.AUTO_COMBAT, true,
 			"Swaps a totem into your offhand at low health.", false);
 
 	// --- Render (gated; but client-only, so no anticheat can see them — these do the visual heavy lifting)
@@ -63,11 +69,13 @@ public final class Modules {
 	public static final Module NOBOB = new Module("nobob", "NoBob", Category.RENDER, false, null, false);
 
 	// --- Misc (free)
-	public static final Module SPRINT = new Module("sprint", "Autosprint", Category.MISC, false, null, false);
+	public static final Module SPRINT = new Module("sprint", "Autosprint", Category.PLAYER, false, null, false);
 	public static final Module HIT_EFFECTS = new Module("hiteffects", "HitEffects", Category.MISC, false, null, false);
 	public static final Module KILL_EFFECTS = new Module("killeffects", "KillEffects", Category.MISC, false, null, false);
 
 	// --- WORLD
+	public static final Module BLOCK_ESP = new Module("blockesp", "Block ESP", Category.WORLD, true, null, false);
+	public static final Module ENTITY_ESP = new Module("entityesp", "Entity ESP", Category.WORLD, true, null, false);
 	public static final Module SEEDRAY = new Module("seedray", "SeedRay", Category.WORLD, true, null, false);
 	public static final Module STRUCTURES = new Module("structures", "Structures", Category.WORLD, true, null, false);
 	// --- Misc
@@ -75,15 +83,15 @@ public final class Modules {
 			"Delays keep-alive and transaction replies. Can affect server sync or cause flags.", false);
 	public static final Module WATERMARK = new Module("watermark", "Watermark", Category.MISC, false, null, true);
 	public static final Module ARRAYLIST = new Module("arraylist", "ArrayList", Category.MISC, false, null, true);
-	public static final Module AUTO_EAT = new Module("autoeat", "AutoEat", Category.MISC, true,
+	public static final Module AUTO_EAT = new Module("autoeat", "AutoEat", Category.PLAYER, true,
 			"Eat regular food from your hotbar or inventory at the chosen hunger level. Skips golden apples and special foods.", false);
-	public static final Module AUTO_RECONNECT = new Module("autoreconnect", "AutoReconnect", Category.MISC, false,
+	public static final Module AUTO_RECONNECT = new Module("autoreconnect", "AutoReconnect", Category.PLAYER, false,
 			"Retry once after a server kick. Leave the disconnect screen to cancel. Manual logouts and AutoLog never trigger a retry.", false);
 	// Logout Spots: marks where OTHER players disconnect with a two-line nameplate at their last position (handled by
 	// LogoutSpots + RenderCheats). Never touches the local player — the old "Logout" action wrongly self-disconnected.
-	public static final Module AUTO_LOG = new Module("autolog", "AutoLog", Category.MISC, true,
+	public static final Module AUTO_LOG = new Module("autolog", "AutoLog", Category.PLAYER, true,
 			"Disconnect at low health or after your last totem pops. Red hearts only. Pauses AutoReconnect until you rejoin manually. AutoLog turns off.", false);
-	public static final Module LOGOUT = new Module("logout", "Logout Spots", Category.MISC, false, null, false);
+	public static final Module LOGOUT = new Module("logout", "Logout Spots", Category.PLAYER, false, null, false);
 	// Theme: not a real toggle — its row opens a settings box with a hex field that sets the one theme colour every
 	// themed colour derives from (tracer/esp/chams + GUI accents). Clicking its row opens the box (see ClickGuiScreen).
 	public static final Module THEME = new Module("theme", "Theme", Category.MISC, false, null, false);
@@ -93,7 +101,7 @@ public final class Modules {
 	public static final Module ARMOR_ALERT = new Module("armoralert", "ArmorAlert", Category.RENDER, false, null, false);
 
 	// SAFE is a preference preset. Allowed actions may still be visible to a server.
-	private static final List<Module> SAFE_LOCKS = List.of(REACH, HITBOX, VELOCITY, AUTO_TOTEM, BREACH_SWAP, PINGSPOOF);
+	private static final List<Module> SAFE_LOCKS = List.of(REACH, HITBOX, VELOCITY, PINGSPOOF);
 
 	public static boolean locked(Module m) {
 		return SAFE.enabled && SAFE_LOCKS.contains(m);
@@ -111,11 +119,12 @@ public final class Modules {
 	}
 
 	public static final List<Module> ALL = List.of(
-			REACH, HITBOX, VELOCITY, TRIGGERBOT, SHIELDBREAKER, BREACH_SWAP, AIMASSIST, WTAP, AUTO_TOTEM,
+			REACH, HITBOX, VELOCITY, TRIGGERBOT, SHIELDBREAKER, BREACH_SWAP, AIMASSIST, WTAP,
+			AUTO_CRYSTAL, AUTO_ANCHOR, AUTO_TOTEM, AUTO_XBOW, AUTO_CART, AUTO_HITWEB, AUTO_DRAIN,
 			CHAMS, ESP, TRACERS, TRIAL, ANTIINVIS, FREECAM,
 			FULLBRIGHT, NOHURTCAM, NOBOB, SHIELD_BAR, ARMOR_ALERT,
 			SAFE, SPRINT, HIT_EFFECTS, KILL_EFFECTS,
-			SEEDRAY, STRUCTURES, WATERMARK, ARRAYLIST, AUTO_EAT, AUTO_LOG, AUTO_RECONNECT, LOGOUT, PINGSPOOF, THEME);
+			SEEDRAY, STRUCTURES, BLOCK_ESP, ENTITY_ESP, WATERMARK, ARRAYLIST, AUTO_EAT, AUTO_LOG, AUTO_RECONNECT, LOGOUT, PINGSPOOF, THEME);
 
 	public static void disableAll() {
 		for (Module m : ALL) {

@@ -11,7 +11,16 @@ public final class SkybaseConfig extends Palette {
 			"bastion", "monument", "mansion", "outpost", "ancient_city", "trial_chamber", "desert_pyramid", "shipwreck");
 	public Long worldSeed;
 	public int radius, fade, search;
-	public boolean lava;
+	public boolean lava, lowQuality;
+	private int lavaStep=4;
+	public enum LavaMode { SEA, BOTH, OFF, POCKETS }
+	private static final LavaMode[] STEPS={LavaMode.SEA,LavaMode.BOTH,LavaMode.OFF,
+		LavaMode.POCKETS,LavaMode.BOTH,LavaMode.OFF};
+	public LavaMode lavaMode(){return lava?STEPS[lavaStep]:LavaMode.OFF;}
+	public void cycleLava(){
+		lavaStep=(lavaStep+1)%STEPS.length;
+		lava=STEPS[lavaStep]!=LavaMode.OFF;
+	}
 	private final Set<String> selected = new HashSet<>();
 
 	public SkybaseConfig() { load(new Properties()); }
@@ -50,8 +59,10 @@ public final class SkybaseConfig extends Palette {
 		radius = number(p, "seedRadius", 4, 1, 12);
 		search = number(p, "structureRadius", 12, 4, 32);
 		fade = number(p, "oreFade", 48, 0, 192);
-		if (fade > 0) fade = Math.max(16, fade);
+		lowQuality = Boolean.parseBoolean(p.getProperty("oreLowQuality", "false"));
 		lava = Boolean.parseBoolean(p.getProperty("lavaWarning", "true"));
+		lavaStep=number(p,"lavaStep",lava?4:5,0,5);
+		if(lava!=(STEPS[lavaStep]!=LavaMode.OFF))lavaStep=lava?4:5;
 		selected.clear();
 		for (String key : ORES) {
 			boolean on = key.endsWith("diamond") || key.endsWith("emerald") || key.equals("ancient_debris");
@@ -63,7 +74,7 @@ public final class SkybaseConfig extends Palette {
 
 	public void write(Writer out) throws IOException {
 		if (hasSeed()) out.write("worldSeed=" + seed() + "\n");
-		out.write("seedRadius=" + radius + "\noreFade=" + fade + "\nlavaWarning=" + lava
+		out.write("lavaStep=" + lavaStep + "\noreLowQuality=" + lowQuality + "\nseedRadius=" + radius + "\noreFade=" + fade + "\nlavaWarning=" + lava
 				+ "\nstructureRadius=" + search + "\n");
 		for (String key : ORES) out.write("ore." + key + "=" + oreOn(key) + "\n");
 		for (String key : TYPES) out.write("structure." + key + "=" + structureOn(key) + "\n");
