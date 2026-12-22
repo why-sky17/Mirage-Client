@@ -22,13 +22,32 @@ public final class WorldHighlights {
 	private static Object world;
 	private static Set<String> ids=Set.of();
 	private static final Set<Block> wanted=new HashSet<>();
-	private record Cell(int x,int y,int z){}
-	private static final Map<Cell,List<BlockPos>> hits=new HashMap<>();
-	private static final List<Cell> offsets=new ArrayList<>();
-	private static int cursor;
-	static {
-		for(int x=-2;x<=2;x++) for(int y=-2;y<=2;y++) for(int z=-2;z<=2;z++) offsets.add(new Cell(x,y,z));
-		offsets.sort(Comparator.comparingInt(c->c.x*c.x+c.y*c.y+c.z*c.z));
+	private record Column(int x,int z){}
+	private static final List<Column> columns=new ArrayList<>();
+	private static int radius,column,layer;
+	private static BlockPos origin;
+	private static BlockMatches<Block> sweep;
+	private static List<BlockPos> previous=List.of();
+
+	private static void resetScan(){
+		column=layer=0;
+		sweep=null;
+		blocks=previous=List.of();
+	}
+	private static void resize(int range){
+		radius=range;
+		columns.clear();
+		int chunks=range/16;
+		for(int x=-chunks;x<=chunks;x++)for(int z=-chunks;z<=chunks;z++){
+			int dx=Math.max(0,Math.abs(x)*16-15),dz=Math.max(0,Math.abs(z)*16-15);
+			if(dx*dx+dz*dz<=range*range)columns.add(new Column(x,z));
+		}
+		columns.sort(Comparator.comparingInt(c->c.x*c.x+c.z*c.z));
+		resetScan();
+	}
+	private static int gap(int coordinate,int section){
+		int d=coordinate-section*16;
+		return Math.max(0,Math.max(-d,d-15));
 	}
 	public static void trial(List<Esp.AabbVolume> marks){trial=List.copyOf(marks);}
 	public static void tick(Minecraft mc){
@@ -37,7 +56,7 @@ public final class WorldHighlights {
 				MirageConfig.trialNormalVaults || MirageConfig.trialOminousVaults))trial=List.of();
 		boolean on=level!=null && mc.player!=null && Mirage.active(Modules.BLOCK_ESP) && !com.corne.mirage.Practice.blocks().isEmpty();
 		if(!on || world!=level || !ids.equals(com.corne.mirage.Practice.blocks())){
-			hits.clear();wanted.clear();blocks=List.of();cursor=0;
+			resetScan();wanted.clear();
 			world=on?level:null;
 			ids=on?Set.copyOf(com.corne.mirage.Practice.blocks()):Set.of();
 			if(!on)return;
@@ -45,45 +64,60 @@ public final class WorldHighlights {
 				if(ids.contains(BuiltInRegistries.BLOCK.getKey(b).toString())) wanted.add(b);
 		}
 		BlockPos center=mc.player.blockPosition();
-		int cx=center.getX()>>4,cy=center.getY()>>4,cz=center.getZ()>>4;
-		hits.keySet().removeIf(k->Math.abs(k.x-cx)>2 || Math.abs(k.y-cy)>2 || Math.abs(k.z-cz)>2
-				|| !level.hasChunk(k.x,k.z));
-		for(int n=0;n<8;n++){
-			var d=offsets.get(cursor++%offsets.size());
-			var key=new Cell(cx+d.x,cy+d.y,cz+d.z);
-			hits.remove(key);
-			if(!level.hasChunk(key.x,key.z))continue;
-			var chunk=level.getChunk(key.x,key.z);
-			int index=key.y-chunk.getMinSectionY();
-			if(index<0 || index>=chunk.getSections().length)continue;
-			var section=chunk.getSections()[index];
-			if(!section.maybeHas(state->wanted.contains(state.getBlock())))continue;
-			var found=new ArrayList<BlockPos>();
-			for(int i=0;i<4096;i++){
-				int x=i&15,z=(i>>4)&15,y=i>>8;
-				if(!wanted.contains(section.getBlockState(x,y,z).getBlock()))continue;
-				found.add(new BlockPos(key.x*16+x,key.y*16+y,key.z*16+z));
-			}
-			if(!found.isEmpty()){
-				if(found.size()>512){
-					found.sort(Comparator.comparingDouble(center::distSqr));
-					found=new ArrayList<>(found.subList(0,512));
+		int range=BlockMatches.radius(MirageConfig.blockRange,mc.options.renderDistance().get());
+		if(range!=radius)resize(range);
+		if(sweep==null || center.distSqr(origin)>Math.max(32,radius/2)*Math.max(32,radius/2)){
+			origin=center.immutable();
+			sweep=new BlockMatches<>(origin);
+			column=layer=0;
+		}
+		// Traverse loaded columns near-first. Bound both empty palette work and dense scans.
+		int budget=1536,full=32;
+		while(column<columns.size() && budget>0 && full>0){
+			var d=columns.get(column);
+			int cx=(origin.getX()>>4)+d.x,cz=(origin.getZ()>>4)+d.z;
+			budget--;
+			if(!level.hasChunk(cx,cz)){column++;layer=0;continue;}
+			var chunk=level.getChunk(cx,cz);
+			int base=chunk.getMinSectionY();
+			int low=Math.max(base,(origin.getY()-range)>>4);
+			int high=Math.min(base+chunk.getSections().length-1,(origin.getY()+range)>>4);
+			int dx=gap(origin.getX(),cx),dz=gap(origin.getZ(),cz);
+			int cy=origin.getY()>>4;
+			while(layer<=2*Math.max(cy-low,high-cy) && full>0 && budget>0){
+				int sy=cy+(layer%2==0?layer/2:-(layer+1)/2);
+				layer++;
+				if(sy<low || sy>high)continue;
+				budget--;
+				int dy=gap(origin.getY(),sy);
+				int min=dx*dx+dy*dy+dz*dz;
+				if(min>range*range)continue;
+				var section=chunk.getSections()[sy-base];
+				if(!section.maybeHas(state->wanted.contains(state.getBlock()) && sweep.accepts(state.getBlock(),min)))continue;
+				full--;
+				for(int i=0;i<4096;i++){
+					int x=i&15,z=(i>>4)&15,y=i>>8;
+					var type=section.getBlockState(x,y,z).getBlock();
+					if(wanted.contains(type))sweep.offer(type,cx*16+x,sy*16+y,cz*16+z,range);
 				}
-				hits.put(key,found);
 			}
+			if(layer>2*Math.max(cy-low,high-cy)){column++;layer=0;}
 		}
-		var nearest=new PriorityQueue<BlockPos>(Comparator.comparingDouble((BlockPos p)->center.distSqr(p)).reversed());
-		for(var positions:hits.values()) for(var p:positions){
-			double dist=center.distSqr(p);
-			if(dist>1024 || nearest.size()>=512 && dist>=center.distSqr(nearest.peek()))continue;
-			if(nearest.size()==512)nearest.poll();
-			nearest.add(p);
-		}
-		var frame=new ArrayList<BlockPos>();
-		while(!nearest.isEmpty())frame.add(nearest.poll());
-		blocks=List.copyOf(frame);
+		boolean done=column==columns.size();
+		var current=sweep.results();
+		// Keep distant hits during a refresh, but discard mined and unloaded blocks immediately.
+		var frame=new BlockMatches<Block>(center);
+		for(var pos:current)include(level,frame,pos);
+		if(!done)for(var pos:previous)include(level,frame,pos);
+		blocks=frame.results();
+		if(done){previous=current;sweep=null;}
 	}
 
+	private static void include(net.minecraft.client.multiplayer.ClientLevel level,BlockMatches<Block> frame,BlockPos pos){
+		if(!level.hasChunkAt(pos))return;
+		var type=level.getBlockState(pos).getBlock();
+		if(wanted.contains(type))frame.offer(type,pos.getX(),pos.getY(),pos.getZ(),radius);
+	}
 	public static boolean sampleDiamond(){
 		var level=Minecraft.getInstance().level;
 		return level!=null && blocks.stream().anyMatch(pos->pos.getY()==236 && pos.getZ()==0 && Math.abs(pos.getX())==1
@@ -94,7 +128,7 @@ public final class WorldHighlights {
 		if(Mirage.active(Modules.BLOCK_ESP) && !blocks.isEmpty() && MirageConfig.blockStyle!=MirageConfig.Highlight.MODEL){
 			var boxes=new ArrayList<Esp.Box>(blocks.size());
 			for(var pos:blocks)boxes.add(new Esp.Box(pos,MirageConfig.espColor));
-			OreTint.collect(boxes,List.of(),eye,32);
+			OreTint.collect(boxes,List.of(),eye,radius);
 		}
 		if(!Mirage.active(Modules.TRIAL))return;
 		for(var mark:trial){

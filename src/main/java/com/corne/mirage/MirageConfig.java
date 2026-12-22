@@ -107,6 +107,7 @@ public final class MirageConfig {
 			try{return valueOf(p.getProperty(id,fallback.name()));}catch(IllegalArgumentException ex){return fallback;}
 		}
 	}
+	public static int blockRange=0; // chunks, zero follows render distance
 	public static Highlight entityStyle=Highlight.BOTH,blockStyle=Highlight.TINT;
 	public static boolean entityLines;
 	public static boolean anchorSafe = true;
@@ -250,7 +251,7 @@ public final class MirageConfig {
 		blockExtra = 0;
 		hbDistance = 0;
 		hbHeight = 0.1;
-		entityStyle=Highlight.BOTH;blockStyle=Highlight.TINT;
+		entityStyle=Highlight.BOTH;blockStyle=Highlight.TINT;blockRange=0;
 		entityLines=false;
 		anchorSafe = true;
 		logLastTotem = true;
@@ -357,6 +358,7 @@ public final class MirageConfig {
 		hbHeight = clampD(dbl(p,"hbHeight",hitboxExtra),0,0.9);
 		entityStyle=Highlight.read(p,"entityStyle",Highlight.BOTH);
 		blockStyle=Highlight.read(p,"blockStyle",Highlight.TINT);
+		blockRange=clampI(intt(p,"blockRange",0),0,1024);
 		entityLines=bool(p,"entityLines",false);
 		anchorSafe = bool(p,"anchorSafe",true);
 		logLastTotem = bool(p, "logLastTotem", true);
@@ -474,6 +476,7 @@ public final class MirageConfig {
 				w.write("blockExtra=" + blockExtra + "\n");
 				w.write("hbDistance=" + hbDistance + "\n");
 				w.write("hbHeight=" + hbHeight + "\n");
+				w.write("blockRange="+blockRange+"\n");
 				w.write("entityStyle="+entityStyle+"\nblockStyle="+blockStyle+"\n");
 				w.write("entityLines="+entityLines+"\n");
 				w.write("anchorSafe=" + anchorSafe + "\n");

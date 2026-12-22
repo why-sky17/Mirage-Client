@@ -441,17 +441,20 @@ public final class AutoCombat {
                 || MirageConfig.anchorTotem && slot(Items.TOTEM_OF_UNDYING)<0){
             anchor=null;return;
         }
-        var hit=anchorFace();
-        if(hit==null){anchor=null;return;}
         if(block.getValue(RespawnAnchorBlock.CHARGE)==0){
             if(!charged){
-                if(!prepare("charge",hit.getLocation(),95,false))return;
-                charged=use(slot(Items.GLOWSTONE),hit);
+                // Recast after placement so charging uses the current view, without moving the camera.
+                Vec3 eye=p.getEyePosition();
+                var hit=clip(eye,eye.add(p.getLookAngle().scale(p.blockInteractionRange())),ClipContext.Fluid.NONE);
+                charged=hit.getType()==HitResult.Type.BLOCK && hit.getBlockPos().equals(anchor)
+                        && use(slot(Items.GLOWSTONE),hit);
                 if(!charged)anchor=null;
             }
             return;
         }
         if(!charged || block.getValue(RespawnAnchorBlock.CHARGE)!=1){anchor=null;return;}
+        var hit=anchorFace();
+        if(hit==null){anchor=null;return;}
         if(MirageConfig.anchorSafe){
             if(!covered){
                 cover=null;
@@ -524,6 +527,8 @@ public final class AutoCombat {
         if(!arrow.isAlive() || arrow.tickCount>160 || arrow.isInWater() || arrow.getDeltaMovement().lengthSqr()<.001
                 || slot(Items.TNT_MINECART)<0){arrow=null;stopCartView();return false;}
         Vec3 point=arrow.position(),velocity=arrow.getDeltaMovement();
+        Vec3 movement=p.getDeltaMovement();
+        if(p.onGround())movement=new Vec3(movement.x,0,movement.z);
         // Recompute the short flight window from the observed arrow every tick.
         for(int i=1;i<=MirageConfig.cartLead;i++){
             var end=point.add(velocity);
@@ -537,8 +542,13 @@ public final class AutoCombat {
                     var pos=cursor.immutable();
                     if(!AutoPlan.intersectsCart(point,stop,pos))continue;
                     Vec3 target=Vec3.atBottomCenterOf(pos).add(0,.0625,0);
-                    if(!reachable(target) || p.getBoundingBox().intersects(new AABB(pos)))continue;
                     boolean existing=state(pos).is(Blocks.RAIL);
+                    int travel=AutoPlan.cartTravel(i,movement);
+                    var turn=pan;
+                    boolean turning=pos.equals(tracking) && phase.equals("cart") && turn!=null;
+                    int remaining=turning?Math.max(0,turn.travel-(int)((System.nanoTime()-turn.start)/1_000_000L)):travel;
+                    if(!AutoPlan.cartReach(p.getEyePosition(),movement,target,p.blockInteractionRange(),remaining,existing)
+                            || p.getBoundingBox().move(movement.scale((remaining+49)/50)).intersects(new AABB(pos)))continue;
                     var floor=pos.below();
                     if(!existing && (!state(pos).isAir() || slot(Items.RAIL)<0 ||
                             !state(floor).isFaceSturdy(world,floor,Direction.UP)))continue;
@@ -547,8 +557,10 @@ public final class AutoCombat {
                             top.getType()!=HitResult.Type.BLOCK)continue;
                     if(!pos.equals(tracking) && i<3)continue;
                     tracking=pos;
-                    if(!prepare("cart",target,AutoPlan.cartTravel(i),true))return true;
+                    if(!prepare("cart",target,travel,true))return true;
                     tracking=null;
+                    // Motion only anticipates the turn. Placement still requires actual reach and clearance.
+                    if(!reachable(target) || p.getBoundingBox().intersects(new AABB(pos)))continue;
                     if(existing){
                         if(placeCart(pos)){arrow=null;return true;}
                         return false;
@@ -624,7 +636,10 @@ public final class AutoCombat {
         Vec3 target=Vec3.atBottomCenterOf(setup).add(0,.45,0);
         if(!cartPlaced){
             fire=fireSite(from,target);
-            if(fire!=null && !prepare("xbowCart",Vec3.atBottomCenterOf(setup).add(0,.0625,0),120,false))return;
+            // A just-placed rail is commonly still under the cursor.
+            if(fire!=null && !(mc.hitResult instanceof BlockHitResult hit && hit.getType()==HitResult.Type.BLOCK
+                    && hit.getBlockPos().equals(setup))
+                    && !prepare("xbowCart",Vec3.atBottomCenterOf(setup).add(0,.0625,0),40,false))return;
             if(fire==null || !placeCart(setup)){setup=null;return;}
             cartPlaced=true;
             return;
@@ -639,7 +654,7 @@ public final class AutoCombat {
             if(!state(fire).isAir()){setup=null;return;}
             if(!state(fire.below()).isFaceSturdy(world,fire.below(),Direction.UP)){
                 var base=support(fire.below());
-                if(base!=null && !prepare("support",base.getLocation(),125,false))return;
+                if(base!=null && !prepare("support",base.getLocation(),40,false))return;
                 if(supportAttempted || !use(supportSlot(),base))setup=null;
                 supportAttempted=true;
                 return;
@@ -647,12 +662,16 @@ public final class AutoCombat {
             var top=clip(p.getEyePosition(),Vec3.atBottomCenterOf(fire).add(0,-.01,0),ClipContext.Fluid.NONE);
             if(top.getType()!=HitResult.Type.BLOCK || !top.getBlockPos().equals(fire.below()) || top.getDirection()!=Direction.UP
                     ){setup=null;return;}
-            if(!prepare("light",top.getLocation(),125,false))return;
+            if(!prepare("light",top.getLocation(),40,false))return;
             if(!use(slot(Items.FLINT_AND_STEEL),top)){setup=null;return;}
-            lit=true;return;
+            lit=true;
+            // Start the return to the cart during the ignition wait. Revalidate before firing.
+            prepare("shoot",target.add(0,.015,0),40,false);
+            nextStep=p.tickCount+MirageConfig.xbowDelay;
+            return;
         }
         if(!state(fire).is(Blocks.FIRE) && !state(fire).is(Blocks.SOUL_FIRE)){setup=null;return;}
-        if(!prepare("shoot",target.add(0,.015,0),125,false))return;
+        if(!prepare("shoot",target.add(0,.015,0),40,false))return;
         aim(target.add(0,.015,0));
         select(xbow());
         mc.gameMode.useItem(p,HAND);

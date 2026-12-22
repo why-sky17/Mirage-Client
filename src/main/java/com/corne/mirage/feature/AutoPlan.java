@@ -38,6 +38,17 @@ public final class AutoPlan {
     }
     // Reserve a tick each for the rail and cart. Leave slack for tick jitter.
     public static int cartTravel(int flightTicks){return Math.clamp((flightTicks-2)*50-12,0,125);}
+    public static int cartTravel(int flightTicks,Vec3 movement){
+        // Keep the longer turn at rest. Sprinting leaves less time before the rail leaves reach.
+        double speed=Math.sqrt(movement.horizontalDistanceSqr());
+        return Math.min(cartTravel(flightTicks),Math.clamp((int)Math.round(125-300*speed),38,125));
+    }
+    public static boolean cartReach(Vec3 eye,Vec3 movement,Vec3 target,double reach,int turnMs,boolean existing){
+        int ticks=(turnMs+49)/50;
+        Vec3 atRail=eye.add(movement.scale(ticks));
+        return atRail.distanceToSqr(target)<=reach*reach
+                && (existing || atRail.add(movement).distanceToSqr(target)<=reach*reach);
+    }
     public static boolean intersectsCart(Vec3 from,Vec3 to,BlockPos rail){
         var base=Vec3.atBottomCenterOf(rail);
         var bounds=new AABB(base.x-.49,base.y+.0625,base.z-.49,

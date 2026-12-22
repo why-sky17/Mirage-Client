@@ -49,7 +49,7 @@ final class LibraryScreen extends Screen {
 	private final int TOP;
 	LibraryScreen(Screen parent,Module module){
 		super(Component.literal(module==null?"Saved Configs":module.name));
-		this.parent=parent;this.module=module;TOP=72;
+		this.parent=parent;this.module=module;TOP=module==Modules.BLOCK_ESP?92:72;
 		selected=module==null?Set.of():module==Modules.BLOCK_ESP?MirageConfig.blocks:MirageConfig.entities;
 	}
 	@Override protected void init(){
@@ -179,6 +179,7 @@ final class LibraryScreen extends Screen {
 			button(g,8,49,135,"View  /  "+style.label,"style",TEXT_ON);
 			if(module==Modules.ENTITY_ESP)button(g,148,49,102,"Tracers  /  "+(MirageConfig.entityLines?"On":"Off"),"lines",MirageConfig.entityLines?TEXT_DIMON:TEXT_LABEL);
 			if(w>=321)button(g,w-65,49,57,"Page +","pageAdd",TEXT_DIMON);
+			if(module==Modules.BLOCK_ESP)drawRange(g);
 			int t=TOP;
 			for(var tab:groups.entrySet()){
 				int line=Math.min(20,rows*step/groups.size());
@@ -277,6 +278,32 @@ final class LibraryScreen extends Screen {
 		text(g,(page+1)+" / "+Math.max(1,(files.size()+count-1)/count),w/2-16,h-34,TEXT_LABEL);
 		text(g,font.plainSubstrByWidth(!notice.isEmpty()?notice:exporting==null?"Choose a .mirage file":exporting+".mirage  /  Module switches only",w-16),8,h-15,TEXT_LABEL);
 	}
+	private boolean draggingRange;
+	private int maxChunks(){return Math.max(1,minecraft.options.renderDistance().get());}
+	private void drawRange(GuiGraphicsExtractor g){
+		int max=maxChunks(),setting=MirageConfig.blockRange;
+		int chunks=setting==0?max:Math.min(setting,max);
+		text(g,"Radius  "+(chunks*16)+"b"+(setting==0?"  Auto":""),9,73,TEXT_ON);
+		int start=x+122,end=x+w-12;
+		int thumb=start+Math.round((end-start)*(setting==0?1f:(chunks-1)/(float)max));
+		g.fill(start,y+76,end,y+79,PANEL_EDGE);
+		g.fill(start,y+76,thumb,y+79,ACCENT);
+		g.fill(thumb-3,y+72,thumb+3,y+83,TEXT_ON);
+		area(118,68,w-126,19,"radius");
+	}
+	private void changeRange(double cursor){
+		int max=maxChunks();
+		int index=Math.clamp(Math.round((cursor-x-122)*max/Math.max(1,w-134)),0,max);
+		MirageConfig.blockRange=index==max?0:index+1;
+	}
+	@Override public boolean mouseDragged(MouseButtonEvent e,double dx,double dy){
+		if(!draggingRange)return super.mouseDragged(e,dx,dy);
+		changeRange(e.x());return true;
+	}
+	@Override public boolean mouseReleased(MouseButtonEvent e){
+		if(!draggingRange)return super.mouseReleased(e);
+		draggingRange=false;persist();return true;
+	}
 	private boolean confirm(String key,String prompt){
 		if(key.equals(pending)){pending="";return true;}
 		pending=key;notice=prompt;return false;
@@ -342,7 +369,11 @@ final class LibraryScreen extends Screen {
 	@Override public boolean mouseClicked(MouseButtonEvent e,boolean twice){
 		if(e.button()==InputConstants.MOUSE_BUTTON_LEFT)for(int i=actions.size()-1;i>=0;i--){
 			var a=actions.get(i);
-			if(a.hit(e.x()-x,e.y()-y)){act(a.id);return true;}
+			if(a.hit(e.x()-x,e.y()-y)){
+				if(a.id.equals("radius")){draggingRange=true;changeRange(e.x());}
+				else act(a.id);
+				return true;
+			}
 		}
 		return super.mouseClicked(e,twice);
 	}
@@ -356,6 +387,6 @@ final class LibraryScreen extends Screen {
 	@Override public boolean mouseScrolled(double x,double y,double horizontal,double vertical){
 		page-=Double.compare(vertical,0);if(folder==null)filter();pending=notice="";return true;
 	}
-	@Override public void onClose(){if(folder!=null){folder=null;page=0;search.visible=true;notice="";return;}minecraft.gui.setScreen(parent);}
+	@Override public void onClose(){if(draggingRange){draggingRange=false;persist();}if(folder!=null){folder=null;page=0;search.visible=true;notice="";return;}minecraft.gui.setScreen(parent);}
 	@Override public boolean isPauseScreen(){return false;}
 }
