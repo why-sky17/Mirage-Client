@@ -21,6 +21,9 @@ import net.minecraft.world.item.Items;
  * vanilla HUD element pipeline ({@code GuiGraphicsExtractor}).
  */
 public final class MirageHud {
+    private static final String WATERMARK = "MIRAGE v" + net.fabricmc.loader.api.FabricLoader.getInstance()
+            .getModContainer("mirage").orElseThrow().getMetadata().getVersion().getFriendlyString()
+            .split("[+]", 2)[0].replace('-', '_');
 
 	private static final EquipmentSlot[] ARMOR = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
 	private static final int DIM = 0xFF6A6A72;       // grey, for enabled-but-gated-off modules
@@ -76,7 +79,7 @@ public final class MirageHud {
 	public static Layout.Box bounds(int id,int width,int height,Font font){
 		float s=Layout.scale(Layout.HUD[id]);
 		int w=Math.round(s*switch(id){
-			case 0 -> font.width("Mirage")+6;
+			case 0 -> font.width(WATERMARK)+6;
 			case 1 -> Modules.ALL.stream().filter(m->m.enabled && m!=Modules.WATERMARK && m!=Modules.ARRAYLIST)
 				.mapToInt(m->font.width(m.name)).max().orElse(font.width("FullBright"))+3;
 			case 2 -> 38;
@@ -156,7 +159,7 @@ public final class MirageHud {
 	}
 
 	private static void watermark(GuiGraphicsExtractor g, Font font) {
-		String name = "Mirage";
+		String name = WATERMARK;
 		int w = font.width(name);
 		g.fill(2, 2, 6 + w + 2, 4 + font.lineHeight + 2, SHADOWBG);
 		g.text(font, name, 5, 5, accent(), true);
