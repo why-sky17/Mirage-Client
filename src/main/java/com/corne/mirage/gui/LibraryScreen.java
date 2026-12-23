@@ -48,9 +48,11 @@ final class LibraryScreen extends Screen {
 	private List<Path> files=List.of();
 	private int x,y,rows,page,w,h,step;
 	private final int TOP;
+    private final com.corne.mirage.EspStyles styles;
 	LibraryScreen(Screen parent,Module module){
 		super(Component.literal(module==null?"Saved Configs":module.name));
-		this.parent=parent;this.module=module;TOP=72;
+		this.parent=parent;this.module=module;TOP=module==Modules.BLOCK_ESP?93:72;
+        styles=module==Modules.BLOCK_ESP?MirageConfig.blockEsp:MirageConfig.entityEsp;
 		selected=module==null?Set.of():module==Modules.BLOCK_ESP?MirageConfig.blocks:MirageConfig.entities;
 	}
 	@Override protected void init(){
@@ -184,9 +186,11 @@ final class LibraryScreen extends Screen {
 			text(g,status,w-33-font.width(ui(status)),6,module.enabled?0xff8ceed0:TEXT_LABEL);
 		}
 		if(module!=null){
-			if(module==Modules.ENTITY_ESP)button(g,8,49,102,"Tracers  /  "+(MirageConfig.entityLines?"On":"Off"),"lines",MirageConfig.entityLines?TEXT_DIMON:TEXT_LABEL);
+			button(g,8,49,99,styles.outline?"View: Outline":"View: Model","view",TEXT_DIMON);
+            button(g,111,49,93,"Tracers: "+(styles.lines?"On":"Off"),"lines",styles.lines?TEXT_DIMON:TEXT_LABEL);
 			if(w>=321 && !group.equals("Selected"))button(g,w-65,49,57,"Page +","pageAdd",TEXT_DIMON);
 			if(module==Modules.BLOCK_ESP)drawRange(g);
+            else if(w>=360)text(g,"RMB: style",212,54,TEXT_LABEL);
 			int t=TOP;
 			for(var tab:groups.entrySet()){
 				int line=Math.min(20,rows*step/groups.size());
@@ -223,8 +227,15 @@ final class LibraryScreen extends Screen {
 
 				button(g,w-89,t+21,77,pending.equals("delete/"+r.id)?"Confirm":"Delete","delete/"+r.id,0xffff96a0);
 			}else{
-				text(g,font.plainSubstrByWidth(r.label,w-left-64),left+26,t+6,on?ACCENT:TEXT_ON);
-				drawSwitch(g,x+w-31,y+t+6,on,module.id+":"+r.id);
+				text(g,font.plainSubstrByWidth(r.label,w-left-84),left+26,t+6,on?ACCENT:TEXT_ON);
+				var style=styles.get(r.id);
+                boolean over=area(w-55,t+1,20,17,"style/"+r.id);
+                round(g,x+w-53,y+t+2,16,15,over?TEXT_ON:PANEL_EDGE);
+                g.fill(x+w-51,y+t+4,x+w-39,y+t+15,style.color());
+                if(styles.outlined(style))g.fill(x+w-49,y+t+6,x+w-41,y+t+13,0xff1d2029);
+                if(styles.traced(style))g.fill(x+w-53,y+t+17,x+w-37,y+t+18,style.color());
+                if(over)hovered="Edit "+r.label+" / view, tracer and color";
+                drawSwitch(g,x+w-31,y+t+6,on,module.id+":"+r.id);
 
 			}
 		}
@@ -238,7 +249,7 @@ final class LibraryScreen extends Screen {
 		}else if(module==null){
 			g.fill(x+9,y+foot+7,x+w-9,y+foot+8,PANEL_EDGE);
 		}else text(g,group+"  /  "+shown.size(),9,foot+4,TEXT_LABEL);
-		if(module!=null && notice.isEmpty())selectionBar(g);
+		if(module!=null && notice.isEmpty() && hovered.isEmpty())selectionBar(g);
 		else text(g,font.plainSubstrByWidth(!notice.isEmpty()?notice:!hovered.isEmpty()?hovered:
 				"Click a banner to load its module switches",w-16),8,h-15,TEXT_LABEL);
 		super.extractRenderState(g,mouseX,mouseY,delta);
@@ -314,13 +325,14 @@ final class LibraryScreen extends Screen {
 	private void drawRange(GuiGraphicsExtractor g){
 		int max=maxChunks(),setting=MirageConfig.blockRange;
 		int chunks=setting==0?max:Math.min(setting,max);
-		text(g,"Radius  "+(chunks*16)+"b"+(setting==0?"  Auto":""),9,54,TEXT_ON);
+		text(g,"Radius  "+(chunks*16)+"b"+(setting==0?"  Auto":""),9,75,TEXT_ON);
 		int start=x+122,end=x+w-76;
 		int thumb=start+Math.round((end-start)*(setting==0?1f:(chunks-1)/(float)max));
-		g.fill(start,y+57,end,y+60,PANEL_EDGE);
-		g.fill(start,y+57,thumb,y+60,ACCENT);
-		g.fill(thumb-3,y+53,thumb+3,y+64,TEXT_ON);
-		area(118,49,w-190,19,"radius");
+		g.fill(start,y+78,end,y+81,PANEL_EDGE);
+		g.fill(start,y+78,thumb,y+81,ACCENT);
+		g.fill(thumb-3,y+74,thumb+3,y+85,TEXT_ON);
+		if(w>=321)text(g,"RMB: style",w-64,75,TEXT_LABEL);
+        area(118,70,w-190,19,"radius");
 	}
 	private void changeRange(double cursor){
 		int max=maxChunks();
@@ -365,7 +377,9 @@ final class LibraryScreen extends Screen {
 					Path dest=Profiles.exportFile(exporting,folder);
 					onClose();notice="Exported "+dest.getFileName();
 				}
-				case "lines" -> {MirageConfig.entityLines=!MirageConfig.entityLines;SwitchFeedback.click();persist();}
+				case "lines" -> {styles.lines=!styles.lines;SwitchFeedback.click();persist();}
+                case "view" -> {styles.outline=!styles.outline;SwitchFeedback.click();persist();}
+                case "style" -> minecraft.gui.setScreen(new EspEditor(this,styles,id,entries.get(id).label));
 				case "save" -> {
 					String n=search.getValue().strip();
 					if(n.isEmpty()){notice="Type a name before saving";return;}
@@ -392,9 +406,15 @@ final class LibraryScreen extends Screen {
 		}catch(IOException | IllegalArgumentException ex){notice=ex.getMessage()==null?"Could not save changes":ex.getMessage();}
 	}
 	@Override public boolean mouseClicked(MouseButtonEvent e,boolean twice){
-		if(e.button()==InputConstants.MOUSE_BUTTON_LEFT)for(int i=actions.size()-1;i>=0;i--){
+		if(module!=null && e.button()==InputConstants.MOUSE_BUTTON_RIGHT){
+            for(var action:actions)if(action.id.startsWith("row/") && action.hit(e.x()-x,e.y()-y)){
+                act("style/"+action.id.substring(4));return true;
+            }
+        }
+        if(e.button()==InputConstants.MOUSE_BUTTON_LEFT)for(int i=actions.size()-1;i>=0;i--){
 			var a=actions.get(i);
 			if(a.hit(e.x()-x,e.y()-y)){
+                setFocused(null);
 				if(a.id.equals("radius")){draggingRange=true;changeRange(e.x());}
 				else act(a.id);
 				return true;
@@ -403,6 +423,10 @@ final class LibraryScreen extends Screen {
 		return super.mouseClicked(e,twice);
 	}
 	@Override public boolean keyPressed(KeyEvent key){
+        if(!search.isFocused() && !draggingRange && minecraft.player!=null && minecraft.options.keyChat.matches(key)){
+            minecraft.gui.setScreen(new MenuChat(this));
+            return true;
+        }
 		if(folder==null && module==null && (key.key()==InputConstants.KEY_RETURN || key.key()==InputConstants.KEY_NUMPADENTER)){
 			act("save");return true;
 		}

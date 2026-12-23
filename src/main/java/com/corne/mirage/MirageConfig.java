@@ -67,6 +67,7 @@ public final class MirageConfig {
 	public static volatile double aimFov = DEFAULT_AIM_FOV;
 	// range = how far out (blocks) a target is still assisted.
 	public static final double DEFAULT_AIM_RANGE = 4.5, MIN_AIM_RANGE = 3.0, MAX_AIM_RANGE = 6.0;
+	public static volatile int freecamTenths=10;
 	public static volatile double aimRange = DEFAULT_AIM_RANGE;
 	public static final int SWAP_STEP_MS = 5, DEFAULT_HOLD_MS = 100, MAX_HOLD_MS = 500;
 	public static int axeHoldMs = DEFAULT_HOLD_MS, maceHoldMs = DEFAULT_HOLD_MS;
@@ -108,7 +109,8 @@ public final class MirageConfig {
 	public static volatile double hbDistance = 0;
 	public static volatile double hbHeight = 0.1;
 	public static int blockRange=0; // chunks, zero follows render distance
-	public static boolean entityLines;
+	public static final EspStyles blockEsp=new EspStyles("block");
+    public static final EspStyles entityEsp=new EspStyles("entity");
 	public static boolean anchorSafe = true;
 	public static boolean logLastTotem = true;
 	public static volatile int totemHearts = DEFAULT_TOTEM_HEARTS;
@@ -229,6 +231,7 @@ public final class MirageConfig {
 		aimStrength = DEFAULT_AIM_STRENGTH;
 		aimFov = DEFAULT_AIM_FOV;
 		aimRange = DEFAULT_AIM_RANGE;
+		freecamTenths=10;
 		axeHoldMs = maceHoldMs = DEFAULT_HOLD_MS;
 		pingDelayMs = DEFAULT_PING_MS;
 		eatAt = DEFAULT_EAT_AT;
@@ -252,7 +255,7 @@ public final class MirageConfig {
 		hbDistance = 0;
 		hbHeight = 0.1;
 		blockRange=0;
-		entityLines=false;
+		blockEsp.reset();entityEsp.reset();
 		anchorSafe = true;
 		logLastTotem = true;
 		totemHearts = DEFAULT_TOTEM_HEARTS;
@@ -333,6 +336,7 @@ public final class MirageConfig {
 		hitboxExtra = clampD(dbl(p, "hitboxExtra", DEFAULT_HITBOX), MIN_HITBOX, MAX_HITBOX);
 		aimStrength = clampD(dbl(p, "aimStrength", DEFAULT_AIM_STRENGTH), MIN_AIM_STRENGTH, MAX_AIM_STRENGTH);
 		aimFov = clampD(dbl(p, "aimFov", DEFAULT_AIM_FOV), MIN_AIM_FOV, MAX_AIM_FOV);
+		freecamTenths=clampI(intt(p,"freecamTenths",10),1,50);
 		aimRange = clampD(dbl(p, "aimRange", DEFAULT_AIM_RANGE), MIN_AIM_RANGE, MAX_AIM_RANGE);
 		axeHoldMs = holdMs(intt(p, "axeHoldMs", DEFAULT_HOLD_MS));
 		maceHoldMs = holdMs(intt(p, "maceHoldMs", DEFAULT_HOLD_MS));
@@ -358,7 +362,7 @@ public final class MirageConfig {
 		hbDistance = clampD(dbl(p,"hbDistance",0),0,6);
 		hbHeight = clampD(dbl(p,"hbHeight",hitboxExtra),0,0.9);
 		blockRange=clampI(intt(p,"blockRange",0),0,1024);
-		entityLines=bool(p,"entityLines",false);
+		blockEsp.read(p);entityEsp.read(p);
 		anchorSafe = bool(p,"anchorSafe",true);
 		logLastTotem = bool(p, "logLastTotem", true);
 		totemHearts = clampI(intt(p, "totemHearts", DEFAULT_TOTEM_HEARTS), 1, 10);
@@ -477,7 +481,7 @@ public final class MirageConfig {
 				w.write("hbDistance=" + hbDistance + "\n");
 				w.write("hbHeight=" + hbHeight + "\n");
 				w.write("blockRange="+blockRange+"\n");
-				w.write("entityLines="+entityLines+"\n");
+				blockEsp.write(w);entityEsp.write(w);
 				w.write("anchorSafe=" + anchorSafe + "\n");
 				w.write("logHp=" + logHp + "\nlogLastTotem=" + logLastTotem + "\n");
 				w.write("totemHearts=" + totemHearts + "\n");
@@ -485,7 +489,8 @@ public final class MirageConfig {
 				w.write("hitboxExtra=" + hitboxExtra + "   # extra width per side for a standing player\n");
 				w.write("aimStrength=" + aimStrength + "   # fraction of the angle to a target closed per tick (soft)\n");
 				w.write("aimFov=" + aimFov + "   # max degrees off-centre a target may be and still be assisted\n");
-				w.write("aimRange=" + aimRange + "   # blocks of assist range\n");
+				w.write("freecamTenths="+freecamTenths+"\n");
+                w.write("aimRange=" + aimRange + "   # blocks of assist range\n");
 				w.write("\naxeHoldMs=" + axeHoldMs + "\nmaceHoldMs=" + maceHoldMs + "\n");
 				w.write("\n# added keep-alive and transaction delay in milliseconds\npingDelayMs=" + pingDelayMs + "\n");
 				w.write("# Theme hex (RRGGBB) for tracer/esp and GUI accents\n");

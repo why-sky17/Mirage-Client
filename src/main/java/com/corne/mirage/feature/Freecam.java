@@ -1,6 +1,7 @@
 package com.corne.mirage.feature;
 
 import com.corne.mirage.Mirage;
+import com.corne.mirage.MirageConfig;
 import com.corne.mirage.module.Modules;
 
 import net.minecraft.client.CameraType;
@@ -8,26 +9,32 @@ import net.minecraft.client.CloudStatus;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.phys.Vec3;
 
-/**
- * Camera-only freecam: the rendering camera detaches and flies on WASD + jump/sneak, while the player entity
- * stays frozen where it stood. Ported from Skybase's freecam (same author), which is the reference for the
- * whole design; the notes there explain every choice. This is the Mirage cut: driven by the {@link Modules#FREECAM}
- * module (so the gate governs it like any other), third-person body view by default so the avatar is visible in
- * shot, and speeds hardcoded rather than sliders.
- *
- * <p><b>Camera-only on purpose.</b> The player does not move and keeps sending the same packets it always did —
- * this is the same class of change as pressing F5, invisible to the server. Moving the player client-side would
- * desync and rubber-band. Rotation is left to vanilla: the camera position is replaced at the TAIL of
- * {@code Camera.update}, after the player's yaw/pitch are applied, so mouse-look still drives the view.
- *
- * <p>The player is frozen by {@code KeyboardInputMixin}, which blanks the movement input while this is active;
- * the WASD keys themselves still read normally, which is how {@link #frame} flies the camera from the same keys.
- */
+/** Detached view. Mouse turns affect only the free camera, including GUI freelook. */
 public final class Freecam {
 
-	/** Blocks per tick at a walk, and while sprinting. */
-	private static final double SPEED = 0.6;
-	private static final double SPEED_FAST = 1.8;
+    private static float yaw, pitch;
+    private static double wheel;
+    private static boolean speedChanged;
+
+    public static String speedLabel(){return (MirageConfig.freecamTenths/10.0)+"x";}
+    public static boolean scroll(double delta){
+        if(Math.signum(delta)!=Math.signum(wheel))wheel=0;
+        wheel+=delta;
+        int steps=(int)(wheel+Math.copySign(1e-7,wheel));
+        if(steps==0)return false;
+        wheel-=steps;
+        int next=Math.clamp((long)MirageConfig.freecamTenths+steps,1,50);
+        speedChanged|=next!=MirageConfig.freecamTenths;
+        MirageConfig.freecamTenths=next;
+        return true;
+    }
+    public static float yaw(){return yaw;}
+    public static float pitch(){return pitch;}
+    public static void turn(double dx,double dy){
+        yaw=net.minecraft.util.Mth.wrapDegrees(yaw+(float)(dx*.15));
+        pitch=Math.clamp(pitch+(float)(dy*.15),-90f,90f);
+    }
+
 	/** Longest frame gap still counted as movement (s) — without it a stall integrates into one huge teleport. */
 	private static final double MAX_FRAME = 0.1;
 
@@ -65,6 +72,7 @@ public final class Freecam {
 	private static final double THIRD_PERSON_BACK_DIST = 4.0;
 
 	private static void enter(Minecraft mc) {
+		yaw=mc.player.getYRot();pitch=mc.player.getXRot();
 		active = true;
 		// Start the camera BEHIND the avatar, not on the eye. Sitting it exactly on the eye puts it inside your own
 		// head in third person, so vanilla renders the inside of your face for a frame before you fly out — the
@@ -84,6 +92,8 @@ public final class Freecam {
 
 	private static void exit(Minecraft mc) {
 		active = false;
+        wheel=0;
+        if(speedChanged){MirageConfig.save();speedChanged=false;}
 		if (mc.options != null) {
 			mc.options.setCameraType(previousView);
 			mc.options.cloudStatus().set(previousClouds);
@@ -115,9 +125,9 @@ public final class Freecam {
 		seconds = Math.min(seconds, MAX_FRAME);
 
 		// blocks per tick → per second (20 ticks), then × elapsed seconds
-		double speed = (mc.options.keySprint.isDown() ? SPEED_FAST : SPEED) * 20.0 * seconds;
+		double speed = 12.0 * MirageConfig.freecamTenths / 10.0 * (mc.options.keySprint.isDown() ? 3 : 1) * seconds;
 
-		double yaw = Math.toRadians(mc.player.getYRot());
+		double yaw = Math.toRadians(Freecam.yaw);
 		double fx = -Math.sin(yaw);
 		double fz = Math.cos(yaw);
 		double rx = -Math.cos(yaw);

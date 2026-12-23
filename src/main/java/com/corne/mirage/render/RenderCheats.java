@@ -42,7 +42,7 @@ public final class RenderCheats {
 		boolean esp = Mirage.active(Modules.ESP) && mc.debugEntries.isCurrentlyEnabled(
 				net.minecraft.client.gui.components.debug.DebugScreenEntries.ENTITY_HITBOXES);
 		boolean tracers = Modules.TRACERS.enabled;
-		boolean selections = Mirage.active(Modules.ENTITY_ESP) && MirageConfig.entityLines;
+		boolean selections = Mirage.active(Modules.ENTITY_ESP);
 		float pt = mc.getDeltaTracker().getGameTimeDeltaPartialTick(false);
 		Vec3 cam = mc.gameRenderer.mainCamera().position();
 		// Tracers start at the crosshair, not the eye. A gizmo line from the exact camera origin sits on the near
@@ -54,6 +54,7 @@ public final class RenderCheats {
 
 		try (var collecting = mc.levelRenderer.collectPerFrameRenderThreadGizmos()) {
 			WorldHighlights.collect(cam);
+            if(Mirage.active(Modules.BLOCK_ESP))drawBlocks(mc,tracerOrigin);
 			if (esp || selections || tracers) for (Entity e : mc.level.entitiesForRendering()) {
 				if (e == mc.player || e == mc.getCameraEntity() || !e.isAlive()) {
 					continue;
@@ -62,14 +63,19 @@ public final class RenderCheats {
 					continue;
 				}
 				boolean wEsp = esp && e instanceof net.minecraft.world.entity.player.Player && !e.isSpectator();
-				boolean selected = selections && Chams.selected(e);
-				boolean wTracer = selected || tracers && TrialTargets.matches(MirageConfig.tracerTargets, e);
-				if (!wEsp && !wTracer) continue;
+				boolean selected = selections && !e.isSpectator() && Chams.selected(e);
+                var styles=MirageConfig.entityEsp;
+                var style=selected?styles.get(net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).toString()):null;
+                boolean outline=selected && styles.outlined(style);
+                boolean line=selected && styles.traced(style);
+                boolean wTracer = line || tracers && TrialTargets.matches(MirageConfig.tracerTargets, e);
+                if (!wEsp && !wTracer && !outline) continue;
 				// Shift the tick-position box to the frame's interpolated position — this is what makes it smooth.
 				Vec3 shift = e.getPosition(pt).subtract(e.position());
 				AABB box = e.getBoundingBox().move(shift);
 
-				if (wEsp) {
+				if(outline)Gizmos.cuboid(box,GizmoStyle.stroke(style.color(),1.5F)).setAlwaysOnTop();
+                if (wEsp) {
 					var bounds = e.getBoundingBox();
 					if (!MirageConfig.hbInvisible) bounds = com.corne.mirage.feature.Combat.pickBox(e,bounds);
 					Gizmos.cuboid(bounds.move(shift),GizmoStyle.stroke(MirageConfig.espColor,1.0F)).setAlwaysOnTop();
@@ -77,7 +83,7 @@ public final class RenderCheats {
 				if (wTracer) {
 					// Aim at the target's mid-height (eye-ish), not the box centre, so the line reads as a lock-on.
 					Vec3 aim = new Vec3(box.getCenter().x, box.minY + (box.maxY - box.minY) * 0.85, box.getCenter().z);
-					Gizmos.line(tracerOrigin, aim, MirageConfig.tracerColor, TRACER_EDGE).setAlwaysOnTop();
+					Gizmos.line(tracerOrigin, aim, line?style.color():MirageConfig.tracerColor, TRACER_EDGE).setAlwaysOnTop();
 				}
 			}
 
@@ -88,7 +94,26 @@ public final class RenderCheats {
 		}
 	}
 
-	private static void drawSpot(LogoutSpots.Spot spot, Vec3 camera, long now) {
+	private static void drawBlocks(Minecraft mc,Vec3 origin){
+        var styles=MirageConfig.blockEsp;
+        var selected=com.corne.mirage.Practice.blocks();
+        for(var pos:WorldHighlights.visibleBlocks()){
+            if(!mc.level.hasChunkAt(pos))continue;
+            var state=mc.level.getBlockState(pos);
+            String id=net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString();
+            if(!selected.contains(id))continue;
+            var style=styles.get(id);
+            if(styles.traced(style))Gizmos.line(origin,Vec3.atCenterOf(pos),style.color(),TRACER_EDGE).setAlwaysOnTop();
+            if(!styles.outlined(style))continue;
+            var shape=state.getShape(mc.level,pos);
+            if(shape.isEmpty())shape=net.minecraft.world.phys.shapes.Shapes.block();
+            var corner=Vec3.atLowerCornerOf(pos);
+            shape.forAllEdges((x,y,z,u,v,w)->Gizmos.line(corner.add(x,y,z),corner.add(u,v,w),
+                style.color(),1.5F).setAlwaysOnTop());
+        }
+    }
+
+    private static void drawSpot(LogoutSpots.Spot spot, Vec3 camera, long now) {
 		Vec3 p = spot.pos();
 		double distance = camera.distanceTo(p);
 		if (distance > RANGE) return;

@@ -66,7 +66,8 @@ public final class Chams {
 			for(var pos:WorldHighlights.visibleBlocks()){
 				if(!frustum.isVisible(new net.minecraft.world.phys.AABB(pos)) || !mc.level.hasChunkAt(pos))continue;
 				var state=mc.level.getBlockState(pos);
-				if(!com.corne.mirage.Practice.blocks().contains(net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString()))continue;
+				String id=net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString();
+                if(!com.corne.mirage.Practice.blocks().contains(id) || MirageConfig.blockEsp.outlined(MirageConfig.blockEsp.get(id)))continue;
 				if(state.hasBlockEntity()){
 					var be=mc.level.getBlockEntity(pos);
 					if(be!=null){
@@ -97,7 +98,8 @@ public final class Chams {
 					|| !frustum.isVisible(e.getBoundingBox().inflate(2))) continue;
 			boolean textured = chams && TrialTargets.matches(MirageConfig.chamsTargets, e);
 			boolean red=trial && TrialTracker.isTrialMob(e);
-			boolean model=custom && selected(e);
+			boolean model=custom && selected(e) && !MirageConfig.entityEsp.outlined(MirageConfig.entityEsp.get(
+                    net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).toString()));
 			if (!textured && !red && !model) continue;
 			// EntityCulling can otherwise run basicTick, leaving last-visible pose samples in place.
 			if(e instanceof LivingEntity)AnimationTicks.keepLive(e);

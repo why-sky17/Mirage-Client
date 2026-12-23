@@ -260,6 +260,7 @@ public final class ClickGuiScreen extends Screen {
 	}
 
 	private static List<SliderId> slidersFor(Module m) {
+		if (m == Modules.FREECAM) return List.of(SliderId.FLY_SPEED);
 		if (m == Modules.WTAP) return List.of(SliderId.TAP_TICKS);
 		if (m == Modules.TRIGGERBOT) return List.of(SliderId.TRIGGER_RANGE);
 		if (m == Modules.AUTO_ANCHOR) return List.of(SliderId.ANCHOR_SPEED,SliderId.ANCHOR_DELAY);
@@ -1287,6 +1288,12 @@ public final class ClickGuiScreen extends Screen {
 
 	@Override
 	public boolean keyPressed(KeyEvent event) {
+        if(!emergencyCapture && !hexFocused && bindingModule==null && minecraft.player!=null && minecraft.options.keyChat.matches(event)){
+            stopFreelook();
+            dragPanel=null;dragSlider=null;marking=false;origins.clear();
+            minecraft.gui.setScreen(new MenuChat(this));
+            return true;
+        }
 		if(editing){if(event.key()==InputConstants.KEY_ESCAPE)edit(false);return true;}
 		if (emergencyCapture) {
 			if (event.key() >= 0) {
@@ -1478,6 +1485,7 @@ public final class ClickGuiScreen extends Screen {
 		VELV("KB vert", MirageConfig.MIN_VEL, MirageConfig.MAX_VEL),
 		AIM_STRENGTH("Strength", MirageConfig.MIN_AIM_STRENGTH, MirageConfig.MAX_AIM_STRENGTH),
 		AIM_FOV("FOV", MirageConfig.MIN_AIM_FOV, MirageConfig.MAX_AIM_FOV),
+		FLY_SPEED("Speed", 1, 50),
 		AIM_RANGE("Range", MirageConfig.MIN_AIM_RANGE, MirageConfig.MAX_AIM_RANGE),
 		AXE_HOLD("Hold axe", 0, MirageConfig.MAX_HOLD_MS),
 		MACE_HOLD("Hold mace", 0, MirageConfig.MAX_HOLD_MS),
@@ -1518,6 +1526,7 @@ public final class ClickGuiScreen extends Screen {
 				case VELV -> MirageConfig.velVertical;
 				case AIM_STRENGTH -> MirageConfig.aimStrength;
 				case AIM_FOV -> MirageConfig.aimFov;
+				case FLY_SPEED -> MirageConfig.freecamTenths;
 				case AIM_RANGE -> MirageConfig.aimRange;
 				case AXE_HOLD -> MirageConfig.axeHoldMs;
 				case MACE_HOLD -> MirageConfig.maceHoldMs;
@@ -1550,6 +1559,7 @@ public final class ClickGuiScreen extends Screen {
 				case VELV -> MirageConfig.velVertical = MirageConfig.clampI((int) Math.round(v), (int) min, (int) max);
 				case AIM_STRENGTH -> MirageConfig.aimStrength = MirageConfig.clampD(v, min, max);
 				case AIM_FOV -> MirageConfig.aimFov = MirageConfig.clampD(v, min, max);
+				case FLY_SPEED -> MirageConfig.freecamTenths=(int)Math.round(v);
 				case AIM_RANGE -> MirageConfig.aimRange = MirageConfig.clampD(v, min, max);
 				case AXE_HOLD -> MirageConfig.axeHoldMs = MirageConfig.holdMs(v);
 				case MACE_HOLD -> MirageConfig.maceHoldMs = MirageConfig.holdMs(v);
@@ -1580,6 +1590,7 @@ public final class ClickGuiScreen extends Screen {
 				case VELV -> MirageConfig.velVertical + "%";
 				case AIM_STRENGTH -> Math.round(MirageConfig.aimStrength * 100) + "%";
 				case AIM_FOV -> String.format(Locale.ROOT, "%.0f°", MirageConfig.aimFov);
+				case FLY_SPEED -> com.corne.mirage.feature.Freecam.speedLabel();
 				case AIM_RANGE -> String.format(Locale.ROOT, "%.1f", MirageConfig.aimRange);
 				case AXE_HOLD, MACE_HOLD -> get() == 0 ? "Instant" : (int) get() + " ms";
 				case PING_DELAY -> MirageConfig.pingDelayMs + " ms";

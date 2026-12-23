@@ -55,7 +55,10 @@ public final class MixinCheck implements PreLaunchEntrypoint {
 			check(cl, "net.minecraft.client.renderer.LevelRenderer", "close", "mirage$closeChams");
 			check(cl, "net.minecraft.client.renderer.extract.LevelExtractor", "extractVisibleEntities", "mirage$extractChams");
 			check(cl, "net.minecraft.client.renderer.state.level.LevelRenderState", "reset", "mirage$models");
-			check(cl, "net.minecraft.client.Camera", "update", "mirage$freecam");
+			check(cl, "net.minecraft.world.entity.Entity", "turn", "mirage$turnView");
+            check(cl, "net.minecraft.client.MouseHandler", "onScroll", "mirage$flightSpeed");
+			check(cl, "net.minecraft.client.Camera", "update", "mirage$cameraActions");
+			check(cl, "net.minecraft.client.Camera", "alignWithEntity", "mirage$freecam");
 			check(cl, "net.minecraft.client.multiplayer.MultiPlayerGameMode", "attack", "mirage$recordHit");
 			check(cl, "net.minecraft.client.multiplayer.MultiPlayerGameMode", "attack", "mirage$restoreSword");
 			check(cl, "net.minecraft.client.multiplayer.MultiPlayerGameMode", "releaseUsingItem", "mirage$keepEating");

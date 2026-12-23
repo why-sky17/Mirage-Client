@@ -96,7 +96,7 @@ public final class Combat {
 			AutoTotem.tick(mc, p);
 			if (mc.gui.screen() instanceof net.minecraft.client.gui.screens.inventory.InventoryScreen) return;
 		}
-		if(AutoCombat.occupied(p)){tracking=null;return;}
+		if(Freecam.active() || AutoCombat.occupied(p)){tracking=null;return;}
 		triggerBot(mc, p);
 		aimAssist(mc, p);
 	}

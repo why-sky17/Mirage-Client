@@ -244,6 +244,10 @@ final class ScannerScreen extends Screen {
 	}
 
 	@Override public boolean keyPressed(KeyEvent key) {
+        if(page!=null && minecraft.player!=null && minecraft.options.keyChat.matches(key)){
+            minecraft.gui.setScreen(new MenuChat(this));
+            return true;
+        }
 		if (page == null && (key.key() == InputConstants.KEY_RETURN || key.key() == InputConstants.KEY_NUMPADENTER)) {
 			applySeed();
 			save();
