@@ -19,7 +19,7 @@ import org.lwjgl.sdl.SDLMouse;
 
 public final class AutoTotem {
 	private static WeakReference<InventoryScreen> lastScreen = new WeakReference<>(null);
-	private static int pending = -1;
+	private static int pending = -1, swapTick;
 	private AutoTotem() {}
 
 	public static void cancel() {
@@ -53,6 +53,7 @@ public final class AutoTotem {
 				lastScreen = new WeakReference<>(inventory);
 				aim(mc, inventory);
 			} else if (mode == TotemMode.FAST && pending >= 0 && lastScreen.get() == inventory) {
+				if (player.tickCount < swapTick) return;
 				var slot = menu.getSlot(pending);
 				pending = -1;
 				if (shouldSwap && slot.getItem().is(Items.TOTEM_OF_UNDYING)) {
@@ -75,6 +76,7 @@ public final class AutoTotem {
 			if (mc.gui.screen() != inventory) return;
 			lastScreen = new WeakReference<>(inventory);
 			pending = aim(mc, inventory);
+			swapTick = player.tickCount + MirageConfig.AutoSpeed.TOTEM.duration(1);
 			if (pending < 0) inventory.onClose();
 		}
 	}

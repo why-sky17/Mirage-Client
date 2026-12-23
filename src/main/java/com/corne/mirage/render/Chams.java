@@ -1,6 +1,7 @@
 package com.corne.mirage.render;
 
 import java.util.List;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState;
 import net.minecraft.client.renderer.block.MovingBlockRenderState;
 import com.corne.mirage.Mirage;
@@ -35,11 +36,18 @@ public final class Chams {
 	}
 
 	private TextureTarget depth;
-	public interface ColorState {
-		void mirage$color(int color);
-		int mirage$color();
+	private static <T extends net.minecraft.world.level.block.entity.BlockEntity> BlockEntityRenderState
+			extractSpecial(Minecraft mc,T be,float partial,net.minecraft.world.phys.Vec3 eye){
+		if(be.isRemoved() || !be.hasLevel() || !be.getType().isValid(be.getBlockState()))return null;
+		// The ESP scanner already enforced range and loaded chunks. Vanilla's dispatcher
+		// also checks the renderer's shorter shouldRender distance before extraction.
+		var renderer=mc.getBlockEntityRenderDispatcher().getRenderer(be);
+		if(renderer==null)return null;
+		var extra=renderer.createRenderState();
+		renderer.extractRenderState(be,extra,partial,eye,null);
+		return extra;
 	}
-	private static final java.util.Map<net.minecraft.world.entity.player.Player,PlayerMotion> motion=new java.util.WeakHashMap<>();
+	private static final java.util.Map<LivingEntity,PlayerMotion> motion=new java.util.WeakHashMap<>();
 	public static boolean selected(net.minecraft.world.entity.Entity e){
 		return com.corne.mirage.Practice.entities().contains(net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).toString());
 	}
@@ -54,7 +62,7 @@ public final class Chams {
 		special.clear();
 		Minecraft mc = Minecraft.getInstance();
 		if (mc.level == null || mc.player == null) return;
-		if(Mirage.active(Modules.BLOCK_ESP) && MirageConfig.blockStyle!=MirageConfig.Highlight.TINT){
+		if(Mirage.active(Modules.BLOCK_ESP)){
 			for(var pos:WorldHighlights.visibleBlocks()){
 				if(!frustum.isVisible(new net.minecraft.world.phys.AABB(pos)) || !mc.level.hasChunkAt(pos))continue;
 				var state=mc.level.getBlockState(pos);
@@ -62,7 +70,7 @@ public final class Chams {
 				if(state.hasBlockEntity()){
 					var be=mc.level.getBlockEntity(pos);
 					if(be!=null){
-						var extra=mc.getBlockEntityRenderDispatcher().tryExtractRenderState(be,delta.getGameTimeDeltaPartialTick(true),null,false);
+						var extra=extractSpecial(mc,be,delta.getGameTimeDeltaPartialTick(true),camera.position());
 						if(extra!=null){extra.lightCoords=0xF000F0;special.add(extra);}
 					}
 				}
@@ -78,7 +86,7 @@ public final class Chams {
 		}
 		boolean chams = Mirage.active(Modules.CHAMS);
 		boolean trial = Mirage.active(Modules.TRIAL) && MirageConfig.trialMobs;
-		boolean custom=Mirage.active(Modules.ENTITY_ESP) && MirageConfig.entityStyle!=MirageConfig.Highlight.TINT;
+		boolean custom=Mirage.active(Modules.ENTITY_ESP);
 		if (!chams && !trial && !custom) { motion.clear(); return; }
 		var dispatcher = mc.getEntityRenderDispatcher();
 		var ticks = mc.level.tickRateManager();
@@ -90,24 +98,18 @@ public final class Chams {
 			boolean textured = chams && TrialTargets.matches(MirageConfig.chamsTargets, e);
 			boolean red=trial && TrialTracker.isTrialMob(e);
 			boolean model=custom && selected(e);
-			boolean tint=model && MirageConfig.entityStyle==MirageConfig.Highlight.BOTH;
-			// A player selected by Chams keeps the skin and equipment colours, even with Entity ESP on.
-			if (textured && e instanceof net.minecraft.world.entity.player.Player) tint=false;
 			if (!textured && !red && !model) continue;
+			// EntityCulling can otherwise run basicTick, leaving last-visible pose samples in place.
+			if(e instanceof LivingEntity)AnimationTicks.keepLive(e);
 			float pt = delta.getGameTimeDeltaPartialTick(!ticks.isEntityFrozen(e));
 			var state = dispatcher.extractEntity(e, pt);
-			prepare(state, red && !tint);
-			if (tint) {
-				state.isInvisible=false;
-				if (state instanceof LivingEntityRenderState living) {
-					living.isInvisibleToPlayer=false;
-					((ColorState)living).mirage$color(MirageConfig.espColor);
-				}
-			}
-			if (e instanceof net.minecraft.world.entity.player.Player player && state instanceof LivingEntityRenderState living
-					&& !player.isPassenger() && !player.isSwimming() && !player.isFallFlying() && !player.isSleeping()) {
-				motion.computeIfAbsent(player,k->new PlayerMotion()).apply(living,mc.level.getGameTime(),pt,
-						player.getX(),player.getZ(),player.getYHeadRot(),player.yBodyRot);
+			prepare(state, red);
+			if (e instanceof LivingEntity actor && state instanceof net.minecraft.client.renderer.entity.state.HumanoidRenderState living
+					&& !actor.isPassenger() && !actor.isSwimming() && !actor.isFallFlying() && !actor.isSleeping()
+					&& !living.isUpsideDown) {
+				motion.computeIfAbsent(actor,k->new PlayerMotion()).apply(living,mc.level.getGameTime(),pt,
+						actor.getX(),actor.getZ(),actor.getYHeadRot(),actor.yBodyRot,
+						actor.walkAnimation.position(),actor.walkAnimation.speed());
 			}
 			models.add(state);
 		}

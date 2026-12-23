@@ -259,6 +259,8 @@ def older_renderer(s, name, v):
             "state.scoreText = null;",
             "if (state instanceof net.minecraft.client.renderer.entity.state.AvatarRenderState avatar) avatar.scoreText = null;",
         )
+        if name == "Chams.java":
+            s = s.replace("renderer.render(be,extra,", "renderer.extractRenderState(be,extra,")
         if name == "GenLevel.java":
             s = s.replace(
                 "implements WorldGenLevel {",
@@ -433,6 +435,8 @@ def intermediary_test(s):
         )
         # Inherited method mappings are attached to the declaring interface/base.
         base = {
+            "BucketItem": "net.minecraft.world.item.DispensibleContainerItem",
+            "SubmitNodeCollection": "net.minecraft.client.renderer.OrderedSubmitNodeCollector",
             "LevelRenderer": "java.lang.AutoCloseable",
             "ClientPacketListener": "net.minecraft.network.protocol.game.ClientGamePacketListener",
             "ClientCommonPacketListenerImpl": "net.minecraft.network.protocol.common.ClientCommonPacketListener",
@@ -487,7 +491,7 @@ def verify(v, d, jar, fab, ver):
         )
     report = (d / "test.log").read_text(errors="replace")
     print(v, report[-200:])
-    expected = 92 if v == "26.3" else 94
+    expected = 88 if v == "26.3" else 90
     if rc or f"MIXIN CHECK: {expected} passed, 0 failed" not in report:
         raise RuntimeError(d / "test.log")
 

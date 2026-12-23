@@ -88,6 +88,15 @@ public final class MirageConfig {
 	public static boolean reachSprint = false;
 	public static boolean hbInvisible = false;
 	public static boolean hbWeapon = false;
+    public enum AutoSpeed {
+        ANCHOR, CRYSTAL, CART, XBOW, WEB, DRAIN, TOTEM;
+        private volatile int percent=100;
+        public double multiplier(){return percent/100d;}
+        public void set(double value){percent=5*Math.clamp(Math.round(value*20),5,60);}
+        public int duration(int units){return units<=0?0:Math.max(1,(int)Math.round(units/multiplier()));}
+        public int timeout(int ticks){return Math.max(ticks,duration(ticks));}
+        String key(){return "speed."+name();}
+    }
 	public static volatile int anchorDelay = 2;
 	public static volatile int crystalDelay = 2;
 	public static volatile int crystalMargin = 1;
@@ -98,17 +107,7 @@ public final class MirageConfig {
 	public static volatile double blockExtra = 0;
 	public static volatile double hbDistance = 0;
 	public static volatile double hbHeight = 0.1;
-	public enum Highlight {
-		TINT("Tint"), MODEL("Model"), BOTH("Model + Tint");
-		public final String label;
-		Highlight(String label){this.label=label;}
-		public Highlight next(){return values()[(ordinal()+1)%values().length];}
-		static Highlight read(Properties p,String id,Highlight fallback){
-			try{return valueOf(p.getProperty(id,fallback.name()));}catch(IllegalArgumentException ex){return fallback;}
-		}
-	}
 	public static int blockRange=0; // chunks, zero follows render distance
-	public static Highlight entityStyle=Highlight.BOTH,blockStyle=Highlight.TINT;
 	public static boolean entityLines;
 	public static boolean anchorSafe = true;
 	public static boolean logLastTotem = true;
@@ -241,6 +240,7 @@ public final class MirageConfig {
 		reachSprint = false;
 		hbInvisible = false;
 		hbWeapon = false;
+		for(var speed:AutoSpeed.values())speed.set(1);
 		anchorDelay = 2;
 		crystalDelay = 2;
 		crystalMargin = 1;
@@ -251,7 +251,7 @@ public final class MirageConfig {
 		blockExtra = 0;
 		hbDistance = 0;
 		hbHeight = 0.1;
-		entityStyle=Highlight.BOTH;blockStyle=Highlight.TINT;blockRange=0;
+		blockRange=0;
 		entityLines=false;
 		anchorSafe = true;
 		logLastTotem = true;
@@ -346,6 +346,7 @@ public final class MirageConfig {
 		reachSprint = bool(p,"reachSprint",false);
 		hbInvisible = bool(p,"hbInvisible",false);
 		hbWeapon = bool(p,"hbWeapon",false);
+		for(var speed:AutoSpeed.values())speed.set(intt(p,speed.key(),100)/100d);
 		anchorDelay = clampI(intt(p,"anchorDelay",2),1,8);
 		crystalDelay = clampI(intt(p,"crystalDelay",2),1,10);
 		crystalMargin = clampI(intt(p,"crystalMargin",1),0,10);
@@ -356,8 +357,6 @@ public final class MirageConfig {
 		blockExtra = clampD(dbl(p,"blockExtra",0),-1.5,1.5);
 		hbDistance = clampD(dbl(p,"hbDistance",0),0,6);
 		hbHeight = clampD(dbl(p,"hbHeight",hitboxExtra),0,0.9);
-		entityStyle=Highlight.read(p,"entityStyle",Highlight.BOTH);
-		blockStyle=Highlight.read(p,"blockStyle",Highlight.TINT);
 		blockRange=clampI(intt(p,"blockRange",0),0,1024);
 		entityLines=bool(p,"entityLines",false);
 		anchorSafe = bool(p,"anchorSafe",true);
@@ -466,6 +465,7 @@ public final class MirageConfig {
 				w.write("reachSprint=" + reachSprint + "\n");
 				w.write("hbInvisible=" + hbInvisible + "\n");
 				w.write("hbWeapon=" + hbWeapon + "\n");
+                for(var speed:AutoSpeed.values())w.write(speed.key()+"="+speed.percent+"\n");
 				w.write("anchorDelay=" + anchorDelay + "\n");
 				w.write("crystalDelay=" + crystalDelay + "\n");
 				w.write("crystalMargin=" + crystalMargin + "\n");
@@ -477,7 +477,6 @@ public final class MirageConfig {
 				w.write("hbDistance=" + hbDistance + "\n");
 				w.write("hbHeight=" + hbHeight + "\n");
 				w.write("blockRange="+blockRange+"\n");
-				w.write("entityStyle="+entityStyle+"\nblockStyle="+blockStyle+"\n");
 				w.write("entityLines="+entityLines+"\n");
 				w.write("anchorSafe=" + anchorSafe + "\n");
 				w.write("logHp=" + logHp + "\nlogLastTotem=" + logLastTotem + "\n");

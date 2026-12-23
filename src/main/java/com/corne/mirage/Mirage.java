@@ -140,6 +140,17 @@ public final class Mirage implements ClientModInitializer {
 		return listener != null && listener == pingListener && !Modules.SAFE.enabled && Modules.PINGSPOOF.enabled;
 	}
 
+	private Object warnedSeedWorld;
+	private void warnMissingSeed(Minecraft mc){
+		if(mc.level==null || !active(Modules.SEEDRAY) || SkybaseClient.config().hasSeed()){
+			warnedSeedWorld=null;
+		}else if(mc.player!=null && mc.gui.screen()==null && warnedSeedWorld!=mc.level){
+			mc.gui.hud.setOverlayMessage(net.minecraft.network.chat.Component.literal(
+					"SeedRay needs a world seed. Right-click Seed in WORLD.").withColor(0xFFBD59),false);
+			warnedSeedWorld=mc.level;
+		}
+	}
+
 	private void tick(Minecraft mc) {
 		Practice.tick(mc);
 		boolean pressed = false;
@@ -163,6 +174,7 @@ public final class Mirage implements ClientModInitializer {
 		// Classify trial spawns before AimAssist reads this tick's targets, including after a bind change.
 		com.corne.mirage.render.WorldHighlights.tick(mc);
 		SkybaseClient.tick(mc);
+		warnMissingSeed(mc);
 		KillEffects.tick(mc);
 		if (AutoLog.tick(mc)) return;
 		AutoReconnect.tick(mc);

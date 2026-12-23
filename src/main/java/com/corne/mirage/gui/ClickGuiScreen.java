@@ -262,17 +262,18 @@ public final class ClickGuiScreen extends Screen {
 	private static List<SliderId> slidersFor(Module m) {
 		if (m == Modules.WTAP) return List.of(SliderId.TAP_TICKS);
 		if (m == Modules.TRIGGERBOT) return List.of(SliderId.TRIGGER_RANGE);
-		if (m == Modules.AUTO_ANCHOR) return List.of(SliderId.ANCHOR_DELAY);
-		if (m == Modules.AUTO_CRYSTAL) return List.of(SliderId.CRYSTAL_DELAY,SliderId.CRYSTAL_MARGIN);
-		if (m == Modules.AUTO_HITWEB) return List.of(SliderId.WEB_DELAY);
-		if (m == Modules.AUTO_DRAIN) return List.of(SliderId.DRAIN_DELAY);
-		if (m == Modules.AUTO_XBOW) return List.of(SliderId.XBOW_DELAY);
-		if (m == Modules.AUTO_CART) return List.of(SliderId.CART_LEAD);
+		if (m == Modules.AUTO_ANCHOR) return List.of(SliderId.ANCHOR_SPEED,SliderId.ANCHOR_DELAY);
+		if (m == Modules.AUTO_CRYSTAL) return List.of(SliderId.CRYSTAL_SPEED,SliderId.CRYSTAL_DELAY,SliderId.CRYSTAL_MARGIN);
+		if (m == Modules.AUTO_HITWEB) return List.of(SliderId.WEB_SPEED,SliderId.WEB_DELAY);
+		if (m == Modules.AUTO_DRAIN) return List.of(SliderId.DRAIN_SPEED,SliderId.DRAIN_DELAY);
+		if (m == Modules.AUTO_XBOW) return List.of(SliderId.XBOW_SPEED,SliderId.XBOW_DELAY);
+		if (m == Modules.AUTO_CART) return List.of(SliderId.CART_SPEED,SliderId.CART_LEAD);
 		if (m == Modules.AUTO_EAT) return List.of(SliderId.EAT_AT);
 		if (m == Modules.AUTO_RECONNECT) return List.of(SliderId.RECONNECT_DELAY);
 		if (m == Modules.AUTO_LOG) return List.of(SliderId.LOG_HP);
 		if (m == Modules.AUTO_TOTEM) return MirageConfig.totemMode == MirageConfig.TotemMode.MANUAL
-				? List.of() : List.of(SliderId.TOTEM_HEARTS);
+				? List.of() : MirageConfig.totemMode == MirageConfig.TotemMode.FAST
+                ? List.of(SliderId.TOTEM_SPEED,SliderId.TOTEM_HEARTS) : List.of(SliderId.TOTEM_HEARTS);
 		if (m == Modules.REACH) {
 			return List.of(SliderId.BLOCK_REACH,SliderId.REACH);
 		}
@@ -808,7 +809,7 @@ public final class ClickGuiScreen extends Screen {
 			if(settingsFor!=null && vertical!=0)for(var e:buildLayout()){
 				if(e.kind!=Kind.SLIDER || !e.hit(x/scale,y/scale))continue;
 				var s=e.slider;
-				double step=switch(s){
+				double step=s.speed!=null?.05:switch(s){
 					case REACH,BLOCK_REACH -> .001;
 					case HITBOX -> .0003;
 					case HB_HEIGHT -> .0009;
@@ -1448,6 +1449,13 @@ public final class ClickGuiScreen extends Screen {
 	// ----- sliders -----
 
 	private enum SliderId {
+		ANCHOR_SPEED(MirageConfig.AutoSpeed.ANCHOR),
+		CRYSTAL_SPEED(MirageConfig.AutoSpeed.CRYSTAL),
+		CART_SPEED(MirageConfig.AutoSpeed.CART),
+		XBOW_SPEED(MirageConfig.AutoSpeed.XBOW),
+		WEB_SPEED(MirageConfig.AutoSpeed.WEB),
+		DRAIN_SPEED(MirageConfig.AutoSpeed.DRAIN),
+		TOTEM_SPEED(MirageConfig.AutoSpeed.TOTEM),
 		ANCHOR_DELAY("Step delay", 1, 8),
 		CRYSTAL_DELAY("Cycle delay", 1, 10),
 		CRYSTAL_MARGIN("Health buffer", 0, 10),
@@ -1478,7 +1486,12 @@ public final class ClickGuiScreen extends Screen {
 		final String label;
 		final double min, max;
 
-		SliderId(String label, double min, double max) {
+        MirageConfig.AutoSpeed speed;
+        SliderId(MirageConfig.AutoSpeed speed) {
+            this("Speed",.25,3);
+            this.speed=speed;
+        }
+        SliderId(String label, double min, double max) {
 			this.label = label;
 			this.min = min;
 			this.max = max;
@@ -1486,6 +1499,7 @@ public final class ClickGuiScreen extends Screen {
 
 		double get() {
 			return switch (this) {
+				case ANCHOR_SPEED,CRYSTAL_SPEED,CART_SPEED,XBOW_SPEED,WEB_SPEED,DRAIN_SPEED,TOTEM_SPEED -> speed.multiplier();
 				case ANCHOR_DELAY -> MirageConfig.anchorDelay;
 				case CRYSTAL_DELAY -> MirageConfig.crystalDelay;
 				case CRYSTAL_MARGIN -> MirageConfig.crystalMargin;
@@ -1517,6 +1531,7 @@ public final class ClickGuiScreen extends Screen {
 
 		void set(double v) {
 			switch (this) {
+				case ANCHOR_SPEED,CRYSTAL_SPEED,CART_SPEED,XBOW_SPEED,WEB_SPEED,DRAIN_SPEED,TOTEM_SPEED -> speed.set(v);
 				case ANCHOR_DELAY -> MirageConfig.anchorDelay = (int)Math.round(v);
 				case CRYSTAL_DELAY -> MirageConfig.crystalDelay = (int)Math.round(v);
 				case CRYSTAL_MARGIN -> MirageConfig.crystalMargin = (int)Math.round(v);
@@ -1548,6 +1563,7 @@ public final class ClickGuiScreen extends Screen {
 
 		String display() {
 			return switch (this) {
+				case ANCHOR_SPEED,CRYSTAL_SPEED,CART_SPEED,XBOW_SPEED,WEB_SPEED,DRAIN_SPEED,TOTEM_SPEED -> String.format(java.util.Locale.ROOT,"%.2fx",speed.multiplier());
 				case ANCHOR_DELAY -> MirageConfig.anchorDelay + " ticks";
 				case CRYSTAL_DELAY -> MirageConfig.crystalDelay + " ticks";
 				case CRYSTAL_MARGIN -> MirageConfig.crystalMargin + " HP";

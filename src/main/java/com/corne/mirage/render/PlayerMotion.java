@@ -20,13 +20,19 @@ public final class PlayerMotion {
 	private float sourcePhase;
 
 	public void apply(LivingEntityRenderState s,long tick,float partial,double px,double pz,float yaw,float torso){
+		apply(s,tick,partial,px,pz,yaw,torso,s.walkAnimationPos,s.walkAnimationSpeed);
+	}
+
+	// Compare tick endpoints, never interpolated frames of the same frozen animation.
+	public void apply(LivingEntityRenderState s,long tick,float partial,double px,double pz,float yaw,float torso,
+			float walkEnd,float walkSpeed){
 		double distance=Math.hypot(px-x,pz-z);
 		if(last==Long.MIN_VALUE || tick<last || tick-last>2 || distance>3){
 			last=tick; x=px; z=pz;
 			head=previousHead=yaw;
 			neck=previousNeck=neckTarget(yaw,torso);
-			phase=sourcePhase=s.walkAnimationPos;
-			speed=previousSpeed=s.walkAnimationSpeed;
+			phase=sourcePhase=walkEnd;
+			speed=previousSpeed=walkSpeed;
 			fallback=false;
 		} else if(tick!=last){
 			previousHead=head;previousNeck=neck;
@@ -34,12 +40,12 @@ public final class PlayerMotion {
 			neck+=Mth.clamp(neckTarget(yaw,torso)-neck,-24f,24f);
 			previousSpeed=speed;
 			speed+=.4f*(Math.min(1f,(float)distance*4)-speed);
-			boolean advancing=Math.abs(s.walkAnimationPos-sourcePhase)>.001f;
-			if(distance>.01 && (!advancing || s.walkAnimationSpeed<.01f))fallback=true;
-			if(speed<.01f || advancing && s.walkAnimationSpeed>.04f)fallback=false;
-			sourcePhase=s.walkAnimationPos;
+			boolean advancing=Math.abs(walkEnd-sourcePhase)>.001f;
+			if(!advancing || distance>.01 && walkSpeed<.01f)fallback=true;
+			if(advancing && walkSpeed>.04f)fallback=false;
+			sourcePhase=walkEnd;
 			if(fallback)phase+=speed;
-			else phase=s.walkAnimationPos;
+			else phase=walkEnd;
 			x=px;z=pz;last=tick;
 		}
 		// Interpolate the bounded relative pose directly. Never wrap a per-frame difference.

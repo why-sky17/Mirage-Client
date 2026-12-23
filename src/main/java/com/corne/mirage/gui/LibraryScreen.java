@@ -31,6 +31,7 @@ final class LibraryScreen extends Screen {
 		boolean hit(double a,double b){return a>=x && b>=y && a<x+w && b<y+h;}
 	}
 	private final List<Entry> all=new ArrayList<>();
+	private final Map<String,Entry> entries=new HashMap<>();
 	private final List<Action> actions=new ArrayList<>();
 	private final Map<String,Item> groups=new LinkedHashMap<>();
 	private List<Entry> shown=List.of();
@@ -49,7 +50,7 @@ final class LibraryScreen extends Screen {
 	private final int TOP;
 	LibraryScreen(Screen parent,Module module){
 		super(Component.literal(module==null?"Saved Configs":module.name));
-		this.parent=parent;this.module=module;TOP=module==Modules.BLOCK_ESP?92:72;
+		this.parent=parent;this.module=module;TOP=72;
 		selected=module==null?Set.of():module==Modules.BLOCK_ESP?MirageConfig.blocks:MirageConfig.entities;
 	}
 	@Override protected void init(){
@@ -68,7 +69,7 @@ final class LibraryScreen extends Screen {
 		reload();
 	}
 	private void reload(){
-		all.clear();groups.clear();
+		all.clear();groups.clear();entries.clear();
 		try{
 			if(module==null){
 				previews.clear();
@@ -101,6 +102,7 @@ final class LibraryScreen extends Screen {
 					all.add(new Entry(id,name,cat,icon));
 				}
 				all.sort(Comparator.comparing(Entry::label));
+				for(var entry:all)entries.put(entry.id,entry);
 			}
 		}catch(IOException ex){notice="Could not read configs";}
 		if(module==null){
@@ -172,13 +174,18 @@ final class LibraryScreen extends Screen {
 		}
 		button(g,w-24,2,21,"X","close",TEXT_ON);
 		round(g,x+8,y+24,w-83,19,0xff262a35);
-		button(g,w-69,25,61,module==null?(pending.startsWith("save/")?"Replace":"Save"):"Clear",module==null?"save":"clear",TEXT_ON);
+		if(module==null)button(g,w-69,25,61,pending.startsWith("save/")?"Replace":"Save","save",TEXT_ON);
+		else if(group.equals("Selected") && !selected.isEmpty() && search.getValue().isBlank())
+			button(g,w-69,25,61,pending.equals("clear")?"Confirm":"Clear All","clear",0xffffa4a4);
+		else button(g,w-69,25,61,"Selected","group/Selected",TEXT_DIMON);
 		int left=module==null?8:103;
 		if(module!=null){
-			var style=module==Modules.ENTITY_ESP?MirageConfig.entityStyle:MirageConfig.blockStyle;
-			button(g,8,49,135,"View  /  "+style.label,"style",TEXT_ON);
-			if(module==Modules.ENTITY_ESP)button(g,148,49,102,"Tracers  /  "+(MirageConfig.entityLines?"On":"Off"),"lines",MirageConfig.entityLines?TEXT_DIMON:TEXT_LABEL);
-			if(w>=321)button(g,w-65,49,57,"Page +","pageAdd",TEXT_DIMON);
+			String status=module.enabled?"Enabled":"Off";
+			text(g,status,w-33-font.width(ui(status)),6,module.enabled?0xff8ceed0:TEXT_LABEL);
+		}
+		if(module!=null){
+			if(module==Modules.ENTITY_ESP)button(g,8,49,102,"Tracers  /  "+(MirageConfig.entityLines?"On":"Off"),"lines",MirageConfig.entityLines?TEXT_DIMON:TEXT_LABEL);
+			if(w>=321 && !group.equals("Selected"))button(g,w-65,49,57,"Page +","pageAdd",TEXT_DIMON);
 			if(module==Modules.BLOCK_ESP)drawRange(g);
 			int t=TOP;
 			for(var tab:groups.entrySet()){
@@ -218,7 +225,7 @@ final class LibraryScreen extends Screen {
 			}else{
 				text(g,font.plainSubstrByWidth(r.label,w-left-64),left+26,t+6,on?ACCENT:TEXT_ON);
 				drawSwitch(g,x+w-31,y+t+6,on,module.id+":"+r.id);
-				if(hover)hovered=r.group+"   /   "+r.id;
+
 			}
 		}
 		if(shown.isEmpty())text(g,module==null?"Enter a name and press Save":"No matches",left+9,TOP+9,TEXT_LABEL);
@@ -231,9 +238,33 @@ final class LibraryScreen extends Screen {
 		}else if(module==null){
 			g.fill(x+9,y+foot+7,x+w-9,y+foot+8,PANEL_EDGE);
 		}else text(g,group+"  /  "+shown.size(),9,foot+4,TEXT_LABEL);
-		String status=module==null?"Click a banner to load its module switches":selected.size()+" selected  /  "+(module.enabled?"Enabled":"Off");
-		text(g,font.plainSubstrByWidth(!notice.isEmpty()?notice:!hovered.isEmpty()?hovered:status,w-16),8,h-15,TEXT_LABEL);
+		if(module!=null && notice.isEmpty())selectionBar(g);
+		else text(g,font.plainSubstrByWidth(!notice.isEmpty()?notice:!hovered.isEmpty()?hovered:
+				"Click a banner to load its module switches",w-16),8,h-15,TEXT_LABEL);
 		super.extractRenderState(g,mouseX,mouseY,delta);
+	}
+	private void selectionBar(GuiGraphicsExtractor g){
+		int t=h-20;
+		boolean hover=area(8,t,w-16,18,"group/Selected");
+		round(g,x+8,y+t,w-16,18,hover?0xff353947:0xff20232d);
+		if(selected.isEmpty()){
+			text(g,"Nothing selected. Click a row to highlight it.",13,t+5,TEXT_LABEL);
+			return;
+		}
+		String title="Selected ("+selected.size()+")";
+		text(g,title,13,t+5,TEXT_DIMON);
+		int next=21+font.width(ui(title)),remaining=selected.size();
+		for(String id:selected){
+			var entry=entries.get(id);
+			String name=entry==null?id:entry.label;
+			int space=w-next-34-(remaining>1?font.width(ui("+"+(remaining-1)))+6:0);
+			if(space<12 || remaining<selected.size() && font.width(ui(name))>space)break;
+			if(entry!=null)g.item(new ItemStack(entry.icon),x+next,y+t+1);
+			String label=font.plainSubstrByWidth(name,space);
+			text(g,label,next+19,t+5,TEXT_ON);
+			next+=27+font.width(ui(label));remaining--;
+		}
+		if(remaining>0)text(g,"+"+remaining,w-14-font.width(ui("+"+remaining)),t+5,TEXT_LABEL);
 	}
 	private void openFolder(Path dir) throws IOException {
 		try(var entries=Files.list(dir)){
@@ -283,17 +314,17 @@ final class LibraryScreen extends Screen {
 	private void drawRange(GuiGraphicsExtractor g){
 		int max=maxChunks(),setting=MirageConfig.blockRange;
 		int chunks=setting==0?max:Math.min(setting,max);
-		text(g,"Radius  "+(chunks*16)+"b"+(setting==0?"  Auto":""),9,73,TEXT_ON);
-		int start=x+122,end=x+w-12;
+		text(g,"Radius  "+(chunks*16)+"b"+(setting==0?"  Auto":""),9,54,TEXT_ON);
+		int start=x+122,end=x+w-76;
 		int thumb=start+Math.round((end-start)*(setting==0?1f:(chunks-1)/(float)max));
-		g.fill(start,y+76,end,y+79,PANEL_EDGE);
-		g.fill(start,y+76,thumb,y+79,ACCENT);
-		g.fill(thumb-3,y+72,thumb+3,y+83,TEXT_ON);
-		area(118,68,w-126,19,"radius");
+		g.fill(start,y+57,end,y+60,PANEL_EDGE);
+		g.fill(start,y+57,thumb,y+60,ACCENT);
+		g.fill(thumb-3,y+53,thumb+3,y+64,TEXT_ON);
+		area(118,49,w-190,19,"radius");
 	}
 	private void changeRange(double cursor){
 		int max=maxChunks();
-		int index=Math.clamp(Math.round((cursor-x-122)*max/Math.max(1,w-134)),0,max);
+		int index=Math.clamp(Math.round((cursor-x-122)*max/Math.max(1,w-198)),0,max);
 		MirageConfig.blockRange=index==max?0:index+1;
 	}
 	@Override public boolean mouseDragged(MouseButtonEvent e,double dx,double dy){
@@ -334,12 +365,6 @@ final class LibraryScreen extends Screen {
 					Path dest=Profiles.exportFile(exporting,folder);
 					onClose();notice="Exported "+dest.getFileName();
 				}
-				case "style" -> {
-					SwitchFeedback.click();
-					if(module==Modules.ENTITY_ESP)MirageConfig.entityStyle=MirageConfig.entityStyle.next();
-					else MirageConfig.blockStyle=MirageConfig.blockStyle.next();
-					persist();
-				}
 				case "lines" -> {MirageConfig.entityLines=!MirageConfig.entityLines;SwitchFeedback.click();persist();}
 				case "save" -> {
 					String n=search.getValue().strip();
@@ -354,10 +379,10 @@ final class LibraryScreen extends Screen {
 					Profiles.delete(id);search.setValue("");notice="Deleted "+id;reload();
 				}
 				case "clear" -> {
-					if(!confirm("clear","Click Clear again to remove all choices"))return;
+					if(!confirm("clear","Click Confirm to remove all selections"))return;
 					selected.clear();persist();filter();
 				}
-				case "group" -> {group=id;page=0;pending=notice="";filter();}
+				case "group" -> {group=id;page=0;pending=notice="";if(id.equals("Selected"))search.setValue("");filter();}
 				case "row" -> {
 					if(!selected.remove(id))selected.add(id);
 					SwitchFeedback.toggle(module.id+":"+id,selected.contains(id));pending="";persist();filter();

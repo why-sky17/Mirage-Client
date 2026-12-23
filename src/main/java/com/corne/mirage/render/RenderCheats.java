@@ -42,7 +42,7 @@ public final class RenderCheats {
 		boolean esp = Mirage.active(Modules.ESP) && mc.debugEntries.isCurrentlyEnabled(
 				net.minecraft.client.gui.components.debug.DebugScreenEntries.ENTITY_HITBOXES);
 		boolean tracers = Modules.TRACERS.enabled;
-		boolean selections = Mirage.active(Modules.ENTITY_ESP);
+		boolean selections = Mirage.active(Modules.ENTITY_ESP) && MirageConfig.entityLines;
 		float pt = mc.getDeltaTracker().getGameTimeDeltaPartialTick(false);
 		Vec3 cam = mc.gameRenderer.mainCamera().position();
 		// Tracers start at the crosshair, not the eye. A gizmo line from the exact camera origin sits on the near
@@ -63,10 +63,8 @@ public final class RenderCheats {
 				}
 				boolean wEsp = esp && e instanceof net.minecraft.world.entity.player.Player && !e.isSpectator();
 				boolean selected = selections && Chams.selected(e);
-				boolean marker = selected && (MirageConfig.entityStyle==MirageConfig.Highlight.TINT
-						|| MirageConfig.entityStyle==MirageConfig.Highlight.BOTH && !(e instanceof net.minecraft.world.entity.LivingEntity));
-				boolean wTracer = selected && MirageConfig.entityLines || tracers && TrialTargets.matches(MirageConfig.tracerTargets, e);
-				if (!wEsp && !marker && !wTracer) continue;
+				boolean wTracer = selected || tracers && TrialTargets.matches(MirageConfig.tracerTargets, e);
+				if (!wEsp && !wTracer) continue;
 				// Shift the tick-position box to the frame's interpolated position — this is what makes it smooth.
 				Vec3 shift = e.getPosition(pt).subtract(e.position());
 				AABB box = e.getBoundingBox().move(shift);
@@ -75,9 +73,6 @@ public final class RenderCheats {
 					var bounds = e.getBoundingBox();
 					if (!MirageConfig.hbInvisible) bounds = com.corne.mirage.feature.Combat.pickBox(e,bounds);
 					Gizmos.cuboid(bounds.move(shift),GizmoStyle.stroke(MirageConfig.espColor,1.0F)).setAlwaysOnTop();
-				}
-				if (marker) {
-					Gizmos.cuboid(box,GizmoStyle.fill(0x55000000 | (MirageConfig.espColor&0xffffff))).setAlwaysOnTop();
 				}
 				if (wTracer) {
 					// Aim at the target's mid-height (eye-ish), not the box centre, so the line reads as a lock-on.

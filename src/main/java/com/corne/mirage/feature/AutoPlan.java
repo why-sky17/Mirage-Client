@@ -32,6 +32,15 @@ public final class AutoPlan {
         double t=(double)ms/duration;
         return (float)(t*t*t*(10+t*(-15+6*t)));
     }
+    // Remote player velocity can lag knockback. Use the last observed horizontal step
+    // for the turn only, ignoring large corrections and keeping the floor at foot level.
+    public static AABB webLead(AABB current,Vec3 step){
+        if(step.horizontalDistanceSqr()>1)return current;
+        return current.move(step.x,0,step.z);
+    }
+    public static boolean webCell(AABB bounds,BlockPos pos){
+        return bounds.intersects(new AABB(pos));
+    }
     public static boolean clearCorner(Vec3 eye,Vec3 point,AABB target){
         var box=target.inflate(.01);
         return !box.contains(eye) && !box.contains(point) && box.clip(eye,point).isEmpty();
@@ -57,6 +66,30 @@ public final class AutoPlan {
     }
     public static Vec3 arrowStep(Vec3 velocity){
         return velocity.scale(.99).add(0,-.05,0);
+    }
+    // Estimate a normal jump only. Recheck the real position once grounded.
+    public static Vec3 landing(AABB body,Vec3 motion,java.util.function.Predicate<AABB> clear){
+        Vec3 start=body.getCenter();
+        for(int i=0;i<24;i++){
+            AABB across=body.move(motion.x,0,motion.z);
+            if(!clear.test(across))return null;
+            body=across.move(0,motion.y,0);
+            if(!clear.test(body)){
+                if(motion.y>=0)return null;
+                double low=motion.y,high=0;
+                for(int j=0;j<10;j++){
+                    double mid=(low+high)*.5;
+                    if(clear.test(across.move(0,mid,0)))high=mid;else low=mid;
+                }
+                return across.getCenter().add(0,high,0).subtract(start);
+            }
+            motion=new Vec3(motion.x*.91,(motion.y-.08)*.98,motion.z*.91);
+        }
+        return null;
+    }
+    public static boolean burnsBeforeImpact(Vec3 from,Vec3 target,AABB cart,BlockPos fire){
+        var contact=cart.clip(from,target);
+        return contact.isPresent() && crossesFire(from,contact.get(),fire);
     }
     public static boolean crossesFire(Vec3 from,Vec3 to,BlockPos fire){
         return new AABB(fire).deflate(.04).clip(from,to).isPresent();

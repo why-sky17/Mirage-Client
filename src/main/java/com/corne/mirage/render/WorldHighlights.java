@@ -4,7 +4,6 @@ import com.corne.mirage.Mirage;
 import com.corne.mirage.MirageConfig;
 import com.corne.mirage.module.Modules;
 import com.corne.mirage.scanner.Esp;
-import com.corne.mirage.scanner.OreTint;
 import java.util.*;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
@@ -125,16 +124,11 @@ public final class WorldHighlights {
 	}
 	static List<BlockPos> visibleBlocks(){return blocks;}
 	static void collect(Vec3 eye){
-		if(Mirage.active(Modules.BLOCK_ESP) && !blocks.isEmpty() && MirageConfig.blockStyle!=MirageConfig.Highlight.MODEL){
-			var boxes=new ArrayList<Esp.Box>(blocks.size());
-			for(var pos:blocks)boxes.add(new Esp.Box(pos,MirageConfig.espColor));
-			OreTint.collect(boxes,List.of(),eye,radius);
-		}
 		if(!Mirage.active(Modules.TRIAL))return;
-		for(var mark:trial){
-			var box=mark.box();
-			if(box.contains(eye))continue;
-			int color=mark.argb();
+		for(var mark:trial)surface(mark.box(),eye,mark.argb());
+	}
+	private static void surface(net.minecraft.world.phys.AABB box,Vec3 eye,int color){
+			if(box.contains(eye))return;
 			// Keep the smaller predicted volumes. Emit only front faces to avoid doubled opacity.
 			Gizmos.addGizmo((out,fade)->{
 				int tint=ARGB.color(Math.round(164*fade),color);
@@ -149,6 +143,5 @@ public final class WorldHighlights {
 				if(eye.x>box.maxX)out.addQuad(b,f,g,c,ARGB.scaleRGB(tint,.64f));
 				else if(eye.x<box.minX)out.addQuad(a,d,h,e,ARGB.scaleRGB(tint,.64f));
 			}).setAlwaysOnTop();
-		}
 	}
 }

@@ -2,6 +2,7 @@ package com.corne.mirage.feature;
 
 import com.corne.mirage.Mirage;
 import com.corne.mirage.MirageConfig;
+import com.corne.mirage.MirageConfig.AutoSpeed;
 import com.corne.mirage.module.Modules;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
@@ -36,7 +37,7 @@ public final class AutoCombat {
     private BlockPos rail, anchor, crystal, setup, fire;
     private BlockPos tracking;
     private int railUntil, anchorUntil, setupUntil, breakUntil, nextStep;
-    private boolean charged, covered, cartPlaced, lit, loading, loadAttempted, supportAttempted;
+    private boolean charged, covered, cartPlaced, lit, loading, loadAttempted;
     private int original=-1, borrowed=-1;
     private float oldYaw,oldPitch,aimYaw,aimPitch;
     private boolean aimed;
@@ -54,7 +55,10 @@ public final class AutoCombat {
         float x=(float)-Math.toDegrees(Math.atan2(d.y,Math.hypot(d.x,d.z)));
         long now=System.nanoTime();
         var view=pan;
-        if(!phase.equals(step) || pending==null || pending.distanceToSqr(point)>.04 || view==null || view.owner!=p){
+        // Knockback can change the best corner every tick. Finish the same turn
+        // against the revalidated point rather than restarting the timer each time.
+        boolean retarget=!step.equals("web") && pending!=null && pending.distanceToSqr(point)>.04;
+        if(!phase.equals(step) || pending==null || retarget || view==null || view.owner!=p){
             float fromY=p.getYRot(),fromX=p.getXRot();
             if(view!=null && view.owner==p){
                 float weight=weight(view,now);
@@ -62,6 +66,13 @@ public final class AutoCombat {
                 fromX+=(view.pitch+view.dx-fromX)*weight;
             }
             float dy=net.minecraft.util.Mth.wrapDegrees(y-fromY),dx=x-fromX;
+            travel=switch(step){
+                case "web" -> AutoSpeed.WEB.duration(travel);
+                case "drain" -> AutoSpeed.DRAIN.duration(travel);
+                case "cover","detonate" -> AutoSpeed.ANCHOR.duration(travel);
+                case "cart" -> travel; // already scaled for reach prediction
+                default -> AutoSpeed.XBOW.duration(travel);
+            };
             if(Math.hypot(dy,dx)<2)travel=0;
             view=new Pan(p,now,fromY,fromX,dy,dx,travel,0);
             pan=view;phase=step;pending=point;
@@ -133,6 +144,7 @@ public final class AutoCombat {
         if(!Mirage.active(Modules.AUTO_HITWEB) || !(target instanceof Player other) || other==source)return;
         var a=get();
         if(a==null || a.internal || a.p!=source || source.tickCount<a.webUntil || a.opponent==other && source.tickCount<=a.hitUntil)return;
+        a.stopWeb();
         a.webConfirmed=false; a.opponent=other; a.hurt=other.hurtTime; a.hitUntil=source.tickCount+7;
     }
 
@@ -154,10 +166,10 @@ public final class AutoCombat {
         int now=source.tickCount;
         if(item==Items.RESPAWN_ANCHOR && Mirage.active(Modules.AUTO_ANCHOR)
                 && a.world.dimension()!=Level.NETHER && a.state(pos).is(Blocks.RESPAWN_ANCHOR)){
-            a.anchor=pos; a.anchorUntil=now+48; a.nextStep=now+MirageConfig.anchorDelay; a.charged=a.covered=a.armed=false;
+            a.anchor=pos; a.anchorUntil=now+AutoSpeed.ANCHOR.timeout(48); a.nextStep=now+AutoSpeed.ANCHOR.duration(MirageConfig.anchorDelay); a.charged=a.covered=a.armed=false;
             a.setup=null;
         }else if(item==Items.RAIL && Mirage.active(Modules.AUTO_XBOW) && a.state(pos).is(Blocks.RAIL)){
-            a.setup=pos; a.setupUntil=now+100; a.loadAttempted=a.loading=a.supportAttempted=false; a.nextStep=now+1; a.fire=null; a.lit=a.cartPlaced=false;
+            a.setup=pos; a.setupUntil=now+AutoSpeed.XBOW.timeout(100); a.loadAttempted=a.loading=false; a.nextStep=now+AutoSpeed.XBOW.duration(1); a.fire=null; a.lit=a.cartPlaced=false;
             a.anchor=null;
         }else if(item==Items.END_CRYSTAL && Mirage.active(Modules.AUTO_CRYSTAL)){
             a.crystal=pos; a.breakUntil=now+10;
@@ -165,6 +177,7 @@ public final class AutoCombat {
     }
 
     public static void tick(){
+        PlacedWater.refresh(Minecraft.getInstance().level);
         if(!Mirage.active(Modules.AUTO_ANCHOR) && !Mirage.active(Modules.AUTO_CRYSTAL)
                 && !Mirage.active(Modules.AUTO_XBOW) && !Mirage.active(Modules.AUTO_CART)
                 && !Mirage.active(Modules.AUTO_HITWEB) && !Mirage.active(Modules.AUTO_DRAIN)){
@@ -193,7 +206,7 @@ public final class AutoCombat {
         if(!Mirage.active(Modules.AUTO_XBOW) || now>setupUntil)setup=null;
         if(anchor!=null || setup!=null){
             if(now<nextStep)return;
-            nextStep=now+(anchor!=null?MirageConfig.anchorDelay:MirageConfig.xbowDelay);
+            nextStep=now+(anchor!=null?AutoSpeed.ANCHOR.duration(MirageConfig.anchorDelay):AutoSpeed.XBOW.duration(MirageConfig.xbowDelay));
             if(anchor!=null)anchorStep();else xbowStep();
             return;
         }
@@ -206,7 +219,7 @@ public final class AutoCombat {
         if(Mirage.active(Modules.AUTO_CRYSTAL)){
             if(crystalStep())return;
         }else crystal=null;
-        if(!Mirage.active(Modules.AUTO_HITWEB))opponent=null;
+        if(opponent!=null && !Mirage.active(Modules.AUTO_HITWEB))stopWeb();
         if(opponent!=null && webStep())return;
         if(Mirage.active(Modules.AUTO_DRAIN) && now>=drainUntil && slot(Items.BUCKET)>=0)drain();
     }
@@ -287,21 +300,46 @@ public final class AutoCombat {
         return other!=p && other.isAlive() && !other.isRemoved() && !other.isSpectator()
                 && !p.isAlliedTo(other) && p.distanceToSqr(other)<36;
     }
+    private void stopWeb(){
+        opponent=null;
+        if(phase.equals("web")){phase="";pending=null;pan=null;}
+    }
+    private BlockHitResult webSurface(AABB cells,AABB actual){
+        var center=cells.getCenter();
+        var primary=BlockPos.containing(center.x,cells.minY,center.z);
+        var hit=corner(primary,actual);
+        if(hit!=null)return hit;
+        // A straddled edge can still catch the target if the centre is out of reach.
+        for(var pos:BlockPos.betweenClosed(BlockPos.containing(cells.minX,cells.minY,cells.minZ),
+                BlockPos.containing(cells.maxX,cells.minY,cells.maxZ))){
+            if(pos.equals(primary) || !AutoPlan.webCell(cells,pos))continue;
+            hit=corner(pos.immutable(),actual);
+            if(hit!=null)return hit;
+        }
+        return null;
+    }
     private boolean webStep(){
         var other=opponent;
-        if(p.tickCount>hitUntil || !opponent(other)){opponent=null;return false;}
+        if(p.tickCount>hitUntil || !opponent(other)){stopWeb();return false;}
         if(!webConfirmed && other.hurtTime<=hurt){hurt=other.hurtTime;return false;}
         webConfirmed=true;
-        var surface=corner(other.blockPosition(),other.getBoundingBox());
-        if(surface!=null && !webbed(other,1.0) && slot(Items.COBWEB)>=0){
-            if(!prepare("web",surface.getLocation(),105,false))return true;
-            opponent=null;
-            if(!use(slot(Items.COBWEB),surface))return false;
-            webUntil=p.tickCount+MirageConfig.webCooldown;
-            return true;
+        int web=slot(Items.COBWEB);
+        if(web<0 || webbed(other,1.0)){stopWeb();return false;}
+        var actual=other.getBoundingBox();
+        if(!phase.equals("web")){
+            var lead=AutoPlan.webLead(actual,other.position().subtract(other.getPosition(0f)));
+            var first=webSurface(lead,actual);
+            if(first==null)first=webSurface(actual,actual);
+            if(first==null){stopWeb();return false;}
+            if(!prepare("web",first.getLocation(),40,false))return true;
         }
-        opponent=null;
-        return false;
+        var surface=webSurface(actual,actual);
+        if(surface==null){stopWeb();return false;}
+        if(phase.equals("web") && !prepare("web",surface.getLocation(),40,false))return true;
+        stopWeb();
+        if(!use(web,surface))return false;
+        webUntil=p.tickCount+AutoSpeed.WEB.duration(MirageConfig.webCooldown);
+        return true;
     }
     private BlockHitResult corner(BlockPos pos,AABB bounds){
         var floor=pos.below();
@@ -322,17 +360,18 @@ public final class AutoCombat {
         for(var other:world.players()){
             if(!opponent(other) || !webbed(other,0))continue;
             for(var pos:BlockPos.betweenClosed(other.blockPosition().offset(-1,-1,-1),other.blockPosition().offset(1,2,1))){
-                if(!state(pos).is(Blocks.WATER) || !state(pos).getFluidState().isSource() || !reachable(Vec3.atCenterOf(pos)))continue;
+                if(PlacedWater.owns(world,pos) || !state(pos).is(Blocks.WATER) || !state(pos).getFluidState().isSource() || !reachable(Vec3.atCenterOf(pos)))continue;
                 var hit=clip(p.getEyePosition(),Vec3.atCenterOf(pos),ClipContext.Fluid.SOURCE_ONLY);
                 if(hit.getType()!=HitResult.Type.BLOCK || !hit.getBlockPos().equals(pos))continue;
                 if(slot(Items.BUCKET)<0 || !prepare("drain",Vec3.atCenterOf(pos),105,false))return;
                 if(!select(slot(Items.BUCKET)))return;
                 aim(Vec3.atCenterOf(pos));
                 mc.gameMode.useItem(p,HAND);
-                drainUntil=p.tickCount+MirageConfig.drainCooldown;
+                drainUntil=p.tickCount+AutoSpeed.DRAIN.duration(MirageConfig.drainCooldown);
                 return;
             }
         }
+        if(phase.equals("drain")){phase="";pending=null;pan=null;}
         drainUntil=p.tickCount+4;
     }
     private boolean focusing(){return pan!=null && pan.owner==p;}
@@ -390,7 +429,7 @@ public final class AutoCombat {
                 internal=true;
                 try{mc.gameMode.attack(p,entity);swing();}
                 finally{internal=false;}
-                crystal=null;crystalUntil=now+MirageConfig.crystalDelay;
+                crystal=null;crystalUntil=now+AutoSpeed.CRYSTAL.duration(MirageConfig.crystalDelay);
                 return true;
             }
             return true;
@@ -401,7 +440,7 @@ public final class AutoCombat {
         var base=hit.getBlockPos();
         if(!(state(base).is(Blocks.OBSIDIAN) || state(base).is(Blocks.BEDROCK)) || !state(base.above()).isAir())return false;
         if(!world.getEntities(p,new AABB(base.above()).expandTowards(0,1,0)).isEmpty())return false;
-        crystalUntil=now+3;
+        crystalUntil=now+AutoSpeed.CRYSTAL.duration(3);
         if(use(p.getInventory().getSelectedSlot(),hit)){
             crystal=base.above();breakUntil=now+10;
         }
@@ -543,10 +582,11 @@ public final class AutoCombat {
                     if(!AutoPlan.intersectsCart(point,stop,pos))continue;
                     Vec3 target=Vec3.atBottomCenterOf(pos).add(0,.0625,0);
                     boolean existing=state(pos).is(Blocks.RAIL);
-                    int travel=AutoPlan.cartTravel(i,movement);
+                    int travel=AutoSpeed.CART.duration(AutoPlan.cartTravel(i,movement));
                     var turn=pan;
                     boolean turning=pos.equals(tracking) && phase.equals("cart") && turn!=null;
                     int remaining=turning?Math.max(0,turn.travel-(int)((System.nanoTime()-turn.start)/1_000_000L)):travel;
+                    if((remaining+49)/50+(existing?0:1)>=i)continue;
                     if(!AutoPlan.cartReach(p.getEyePosition(),movement,target,p.blockInteractionRange(),remaining,existing)
                             || p.getBoundingBox().move(movement.scale((remaining+49)/50)).intersects(new AABB(pos)))continue;
                     var floor=pos.below();
@@ -599,21 +639,12 @@ public final class AutoCombat {
         }
         return -1;
     }
-    private int supportSlot(){
-        for(var item:new Item[]{Items.COBBLESTONE,Items.STONE,Items.DIRT,Items.NETHERRACK,Items.OBSIDIAN}){
-            int index=slot(item);
-            if(index>=0)return index;
-        }
-        return -1;
-    }
     private BlockPos fireSite(Vec3 from,Vec3 to){
-        BlockPos fallback=null;
         for(var pos:AutoPlan.fireCells(from,to,setup)){
             if(!reachable(Vec3.atCenterOf(pos)) || !state(pos).isAir() || new AABB(pos).intersects(p.getBoundingBox()))continue;
             if(state(pos.below()).isFaceSturdy(world,pos.below(),Direction.UP) && face(pos.below())!=null)return pos;
-            if(fallback==null && supportSlot()>=0 && support(pos.below())!=null)fallback=pos;
         }
-        return fallback;
+        return null;
     }
     private void xbowStep(){
         if(!state(setup).is(Blocks.RAIL) || !lit && slot(Items.FLINT_AND_STEEL)<0
@@ -634,8 +665,16 @@ public final class AutoCombat {
         }
         var from=p.getEyePosition().add(0,-.1,0);
         Vec3 target=Vec3.atBottomCenterOf(setup).add(0,.45,0);
+        if(!p.onGround()){
+            var offset=AutoPlan.landing(p.getBoundingBox(),p.getDeltaMovement(),box->world.noCollision(p,box));
+            if(offset==null){nextStep=p.tickCount+1;return;}
+            from=from.add(offset);
+            nextStep=p.tickCount+1;
+            if(cartPlaced)return;
+        }
         if(!cartPlaced){
             fire=fireSite(from,target);
+            if(fire==null && !p.onGround())return;
             // A just-placed rail is commonly still under the cursor.
             if(fire!=null && !(mc.hitResult instanceof BlockHitResult hit && hit.getType()==HitResult.Type.BLOCK
                     && hit.getBlockPos().equals(setup))
@@ -648,17 +687,13 @@ public final class AutoCombat {
         for(var e:world.getEntities(p,new AABB(setup)))if(type(e).equals("tnt_minecart") && e.isAlive()){cart=e;break;}
         if(cart==null)return;
         target=cart.getBoundingBox().getCenter();
-        if(!AutoPlan.crossesFire(from,target,fire) || !reachable(target)
-                || clip(from,target,ClipContext.Fluid.NONE).getType()!=HitResult.Type.MISS){setup=null;return;}
+        if(!lit)fire=fireSite(from,target);
+        var aimPoint=target.add(0,.115,0);
+        if(fire==null || !AutoPlan.burnsBeforeImpact(from,target.add(0,.015,0),cart.getBoundingBox(),fire)
+                || !reachable(target) || clip(from,target.add(0,.015,0),ClipContext.Fluid.NONE).getType()!=HitResult.Type.MISS){
+            setup=null;return;
+        }
         if(!lit){
-            if(!state(fire).isAir()){setup=null;return;}
-            if(!state(fire.below()).isFaceSturdy(world,fire.below(),Direction.UP)){
-                var base=support(fire.below());
-                if(base!=null && !prepare("support",base.getLocation(),40,false))return;
-                if(supportAttempted || !use(supportSlot(),base))setup=null;
-                supportAttempted=true;
-                return;
-            }
             var top=clip(p.getEyePosition(),Vec3.atBottomCenterOf(fire).add(0,-.01,0),ClipContext.Fluid.NONE);
             if(top.getType()!=HitResult.Type.BLOCK || !top.getBlockPos().equals(fire.below()) || top.getDirection()!=Direction.UP
                     ){setup=null;return;}
@@ -666,13 +701,13 @@ public final class AutoCombat {
             if(!use(slot(Items.FLINT_AND_STEEL),top)){setup=null;return;}
             lit=true;
             // Start the return to the cart during the ignition wait. Revalidate before firing.
-            prepare("shoot",target.add(0,.015,0),40,false);
-            nextStep=p.tickCount+MirageConfig.xbowDelay;
+            prepare("shoot",aimPoint,40,false);
+            nextStep=p.tickCount+AutoSpeed.XBOW.duration(MirageConfig.xbowDelay);
             return;
         }
         if(!state(fire).is(Blocks.FIRE) && !state(fire).is(Blocks.SOUL_FIRE)){setup=null;return;}
-        if(!prepare("shoot",target.add(0,.015,0),40,false))return;
-        aim(target.add(0,.015,0));
+        if(!prepare("shoot",aimPoint,40,false))return;
+        aim(aimPoint);
         select(xbow());
         mc.gameMode.useItem(p,HAND);
         setup=null;
