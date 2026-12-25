@@ -96,15 +96,22 @@ public final class Combat {
 			AutoTotem.tick(mc, p);
 			if (mc.gui.screen() instanceof net.minecraft.client.gui.screens.inventory.InventoryScreen) return;
 		}
-		if(Freecam.active() || AutoCombat.occupied(p)){tracking=null;return;}
+		if(Freecam.active() || VillagerCycle.running() || AutoCombat.occupied(p)){tracking=null;return;}
 		triggerBot(mc, p);
 		aimAssist(mc, p);
 	}
 
 	// ----- TriggerBot: a fully-charged swing when the crosshair already rests on a living target -----
 
+	// Lead inside the visible box only. Keep actual crosshair, FOV and range gates.
+	private static Vec3 predictedCenter(LocalPlayer p,LivingEntity target){
+		double limit=Math.min(.18,target.getBoundingBox().getXsize()*.3);
+		var step=target.position().subtract(target.getPosition(0f));
+		return target.position().add(AutoPlan.leadMotion(step,AutoPlan.ping(p),0,limit));
+	}
+
 	private static void triggerBot(Minecraft mc, LocalPlayer p) {
-		if (!Modules.TRIGGERBOT.enabled || p.isUsingItem()
+		if (!Modules.TRIGGERBOT.enabled || Modules.locked(Modules.TRIGGERBOT) || p.isUsingItem()
 				|| MirageConfig.triggerWeapon && !weapon(p.getMainHandItem())
 				|| MirageConfig.triggerHold && !mc.options.keyAttack.isDown()) {
 			return;
@@ -115,7 +122,8 @@ public final class Combat {
 				|| MirageConfig.triggerAllies && p.isAlliedTo(living)
 				|| MirageConfig.triggerShield && living.isBlocking()
 				|| MirageConfig.triggerInvis && living.isInvisible()
-				|| MirageConfig.triggerRange>0 && p.distanceTo(living)>MirageConfig.triggerRange/10.0) {
+				|| MirageConfig.triggerRange>0 && (p.distanceTo(living)>MirageConfig.triggerRange/10.0
+					|| p.position().distanceTo(predictedCenter(p,living))>MirageConfig.triggerRange/10.0)) {
 			return;
 		}
 		if (p.getAttackStrengthScale(0.0f) < 1.0f) {
@@ -136,6 +144,8 @@ public final class Combat {
 				|| other == p || !other.isAlive() || !other.isBlocking() || !isSword(p.getMainHandItem())) return;
 		Vec3 facing = other.getViewVector(1.0f);
 		if (!CombatAngles.facesAttacker(facing.x, facing.z, p.getX() - other.getX(), p.getZ() - other.getZ())) return;
+		var expected=predictedCenter(p,other);
+		if (!CombatAngles.facesAttacker(facing.x, facing.z, p.getX()-expected.x, p.getZ()-expected.z)) return;
 		int axe = findHotbarAxe(p);
 		if (axe < 0) return;
 		int previous = p.getInventory().getSelectedSlot();
@@ -230,7 +240,9 @@ public final class Combat {
 			double bottom = pitchTo(eye, new Vec3(other.getX(), bb.minY + inset, other.getZ()));
 			// Score the same correction we would apply. A chest-level aim needs no pitch change.
 			double pitch = CombatAngles.pitchDelta(curPitch, top, bottom);
-			double yaw = Mth.wrapDegrees(yawTo(eye, other.position()) - curYaw);
+			double actualYaw = Mth.wrapDegrees(yawTo(eye, other.position()) - curYaw);
+			if(Math.hypot(actualYaw,pitch)>=fov)continue;
+			double yaw = Mth.wrapDegrees(yawTo(eye, predictedCenter(p,other)) - curYaw);
 			double angle = Math.hypot(yaw, pitch);
 			if (angle < bestAngle && p.hasLineOfSight(other)) {
 				tracking = other.getUUID();

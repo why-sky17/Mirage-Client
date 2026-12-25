@@ -16,7 +16,7 @@ public final class SafeCheck {
 		assert MirageConfig.holdMs(12)==10 && MirageConfig.holdMs(13)==15;
 		MirageConfig.axeHoldMs = 0;
 		MirageConfig.maceHoldMs = 350;
-		var blocked = Set.of("reach", "hitbox", "velocity", "pingspoof");
+		var blocked = Set.of("reach", "hitbox", "velocity", "pingspoof", "triggerbot");
 		for (var m : Modules.ALL) if (m != Modules.SAFE) m.enabled = true;
 		assert Modules.toggle(Modules.SAFE);
 		for (var m : Modules.ALL) {
@@ -26,16 +26,24 @@ public final class SafeCheck {
 		}
 		Modules.REACH.enabled = true; // Contradictory config from a manual edit.
 		Modules.REACH.key = 72;
+		Modules.TRIGGERBOT.enabled = true;
+		Modules.TRIGGERBOT.key = 75;
 		assert MirageConfig.save() == null;
 		assert MirageConfig.load(config) == null;
 		assert MirageConfig.axeHoldMs == 0 && MirageConfig.maceHoldMs == 350;
 		assert Modules.SAFE.enabled && !Modules.REACH.enabled && Modules.REACH.key == 72;
+		assert !Modules.TRIGGERBOT.enabled && Modules.TRIGGERBOT.key == 75;
 		for (var m : Modules.ALL) {
 			if (m == Modules.SAFE || blocked.contains(m.id)) continue;
+			if (m == Modules.HP_POT || m == Modules.BUFF_POT) {
+				assert !m.enabled && !Modules.toggle(m) && !m.enabled : m.id;
+				continue;
+			}
 			assert m.enabled && Modules.toggle(m) && !m.enabled : m.id;
 			assert Modules.toggle(m) && m.enabled : m.id;
 		}
 		assert Modules.toggle(Modules.SAFE) && !Modules.REACH.enabled;
+		assert !Modules.TRIGGERBOT.enabled && Modules.toggle(Modules.TRIGGERBOT);
 		assert Modules.toggle(Modules.REACH) && Modules.REACH.enabled;
 		Modules.toggle(Modules.SAFE);
 		Modules.disableAll();

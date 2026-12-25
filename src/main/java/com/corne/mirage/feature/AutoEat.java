@@ -39,7 +39,8 @@ public final class AutoEat {
 		var m = meal;
 		return m != null && m.owner == p && p.isUsingItem() && p.getUsedItemHand() == InteractionHand.MAIN_HAND
 				&& p.getInventory().getSelectedSlot() == (m.source < 9 ? m.source : m.selected)
-				&& ItemStack.isSameItemSameComponents(p.getUseItem(), m.food);
+				&& ItemStack.isSameItemSameComponents(p.getUseItem(), m.food)
+                && ItemStack.isSameItemSameComponents(p.getMainHandItem(), m.food);
 	}
 
 	public static void tick(Minecraft mc) {
@@ -73,7 +74,7 @@ public final class AutoEat {
 			return;
 		}
 		if (cooldown > 0) { cooldown--; return; }
-		if (!active || !available || AutoCombat.occupied(p) || p.isUsingItem() || mc.options.keyUse.isDown()
+		if (!active || !available || VillagerCycle.running() || AutoCombat.occupied(p) || p.isUsingItem() || mc.options.keyUse.isDown()
 				|| !hungry(p.getFoodData().getFoodLevel(), MirageConfig.eatAt)) return;
 		int selected = inv.getSelectedSlot();
 		int source = suitable(inv.getItem(selected)) ? selected : -1;

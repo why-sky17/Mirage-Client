@@ -15,6 +15,11 @@ public class PracticeCheck {
         for (var module : Modules.ALL) {
             if (module == Modules.SAFE || module == Modules.THEME || module == Modules.AUTO_LOG) continue;
             Practice.apply(module.id+"/100");
+            if(module==Modules.VILLAGER || module==Modules.HP_POT || module==Modules.BUFF_POT){
+                // A practice preset must not start a one-shot action.
+                assert !module.enabled && Modules.ESP.enabled;
+                continue;
+            }
             assert module.enabled : module.id;
             assert Modules.ALL.stream().filter(m -> m.enabled).count()==1;
         }
@@ -47,6 +52,8 @@ public class PracticeCheck {
         Modules.SAFE.enabled=true;
         Practice.apply("reach/3");
         assert !Modules.REACH.enabled && Modules.SAFE.enabled;
+        Practice.apply("triggerbot/3");
+        assert !Modules.TRIGGERBOT.enabled && Modules.SAFE.enabled;
         for(var module : Modules.inCategory(com.corne.mirage.module.Category.AUTO_COMBAT)){
             Practice.apply(module.id+"/4");
             assert module.enabled && !Modules.locked(module) && Modules.SAFE.enabled : module.id;

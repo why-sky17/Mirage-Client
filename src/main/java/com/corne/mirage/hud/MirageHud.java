@@ -72,6 +72,7 @@ public final class MirageHud {
 		}
 		if (mc.player == null || mc.player.isSpectator() || !mc.player.isAlive()) return;
 		if (Modules.SHIELDBREAKER.enabled && fadeMillis > 0) axeAccent(g);
+        com.corne.mirage.feature.VillagerCycle.hud(g,Minecraft.getInstance());
 		if (Modules.SHIELD_BAR.enabled) element(g,mc,2,false);
 		if (Modules.ARMOR_ALERT.enabled) element(g,mc,3,false);
 	}

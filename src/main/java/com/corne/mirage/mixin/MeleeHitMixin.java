@@ -18,6 +18,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(ClientPacketListener.class)
 public abstract class MeleeHitMixin {
+    @Inject(method = "handleExplosion", at = @At("TAIL"))
+    private void mirage$cartBlast(net.minecraft.network.protocol.game.ClientboundExplodePacket packet, CallbackInfo ci) {
+        com.corne.mirage.feature.CartArmor.explosion(packet.center());
+    }
+
 	@Inject(method = "handleDamageEvent", at = @At("TAIL"))
 	private void mirage$meleeHit(ClientboundDamageEventPacket packet, CallbackInfo ci) {
 		if (!Modules.WTAP.enabled && !Modules.HIT_EFFECTS.enabled && !Modules.KILL_EFFECTS.enabled) return;

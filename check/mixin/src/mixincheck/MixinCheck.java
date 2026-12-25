@@ -41,11 +41,19 @@ public final class MixinCheck implements PreLaunchEntrypoint {
 			check(cl, "net.minecraft.client.gui.screens.ConnectScreen", "startConnecting", "mirage$blockBlacklisted");
 			check(cl, "net.minecraft.client.player.KeyboardInput", "tick", "mirage$moveInGui");
 			String inventory = "net.minecraft.client.gui.screens.inventory.AbstractContainerScreen";
+            check(cl, inventory, "onClose", "mirage$guardTrade");
+            check(cl, inventory, "extractRenderState", "mirage$tradeBanner");
+            check(cl, "net.minecraft.client.Minecraft", "continueAttack", "mirage$mineLectern");
+            check(cl, "net.minecraft.client.Minecraft", "pauseGame", "mirage$backgroundTrade");
+            check(cl, "net.minecraft.client.KeyboardHandler", "keyPress", "mirage$stopCycle");
+            check(cl, "net.minecraft.client.MouseHandler", "grabMouse", "mirage$freeTradeCursor");
+            ok("villager use",Class.forName("com.corne.mirage.mixin.VillageUseAccess",false,cl).isAssignableFrom(Class.forName("net.minecraft.client.Minecraft",false,cl)));
 			check(cl, inventory, "slotClicked", "mirage$clickSlot");
 			check(cl, inventory, "getMenu", "mirage$left");
 			check(cl, inventory, "getMenu", "mirage$top");
 			check(cl, "net.minecraft.client.particle.ParticleEngine", "createTrackingEmitter", "mirage$replaceCrit");
 			check(cl, "net.minecraft.client.multiplayer.ClientPacketListener", "handleDamageEvent", "mirage$meleeHit");
+            check(cl, "net.minecraft.client.multiplayer.ClientPacketListener", "handleExplosion", "mirage$cartBlast");
 			check(cl, "net.minecraft.client.multiplayer.ClientPacketListener", "handleEntityEvent", "mirage$killEffect");
 			check(cl, "net.minecraft.client.renderer.Lightmap", "render", "mirage$fullbright");
 			check(cl, "net.minecraft.client.renderer.GameRenderer", "bobHurt", "mirage$noHurtCam");
@@ -57,6 +65,7 @@ public final class MixinCheck implements PreLaunchEntrypoint {
 			check(cl, "net.minecraft.client.renderer.state.level.LevelRenderState", "reset", "mirage$models");
 			check(cl, "net.minecraft.world.entity.Entity", "turn", "mirage$turnView");
             check(cl, "net.minecraft.client.MouseHandler", "onScroll", "mirage$flightSpeed");
+            check(cl, "net.minecraft.client.MouseHandler", "onButton", "mirage$press");
 			check(cl, "net.minecraft.client.Camera", "update", "mirage$cameraActions");
 			check(cl, "net.minecraft.client.Camera", "alignWithEntity", "mirage$freecam");
 			check(cl, "net.minecraft.client.multiplayer.MultiPlayerGameMode", "attack", "mirage$recordHit");
@@ -64,6 +73,7 @@ public final class MixinCheck implements PreLaunchEntrypoint {
 			check(cl, "net.minecraft.client.multiplayer.MultiPlayerGameMode", "releaseUsingItem", "mirage$keepEating");
 			check(cl, "net.minecraft.client.multiplayer.ClientCommonPacketListenerImpl", "handleDisconnect", "mirage$kicked");
 			var mode = Class.forName("net.minecraft.client.multiplayer.MultiPlayerGameMode", false, cl);
+            ok("sync selected armor slot", Class.forName("com.corne.mirage.mixin.CarriedItemAccess",false,cl).isAssignableFrom(mode));
 			ok("no immediate slot restoration", java.util.Arrays.stream(mode.getDeclaredMethods())
 					.noneMatch(m -> m.getName().contains("mirage$restoreSlot")));
 			check(cl, "net.minecraft.client.multiplayer.ClientPacketListener", "handleContainerSetSlot", "mirage$offhandSlot");

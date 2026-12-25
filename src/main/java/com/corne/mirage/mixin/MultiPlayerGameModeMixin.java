@@ -65,7 +65,8 @@ public abstract class MultiPlayerGameModeMixin {
 
 	@Inject(method = "releaseUsingItem", at = @At("HEAD"), cancellable = true)
 	private void mirage$keepEating(Player player, CallbackInfo ci) {
-		if ((com.corne.mirage.Practice.holding("autocart") && player.getUseItem().is(net.minecraft.world.item.Items.BOW)) || AutoCombat.keepCharging(player) || player instanceof LocalPlayer local && AutoEat.eating(local)) ci.cancel();
+		if ((com.corne.mirage.Practice.holding("autocart") && player.getUseItem().is(net.minecraft.world.item.Items.BOW)) || AutoCombat.keepDrawing(player)
+                || AutoCombat.keepCharging(player) || player instanceof LocalPlayer local && AutoEat.eating(local)) ci.cancel();
 		else AutoCombat.release(player);
 	}
 

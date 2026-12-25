@@ -26,10 +26,12 @@ public abstract class CameraMixin {
 	private void mirage$cameraActions(DeltaTracker delta, CallbackInfo ci) {
 		var mc = Minecraft.getInstance();
 		if (mc.isSameThread()) {
+            com.corne.mirage.feature.VillagerCycle.frame();
 			com.corne.mirage.feature.Combat.updateAxe(mc);
 			com.corne.mirage.feature.BreachSwap.tick(mc);
 		}
 		com.corne.mirage.feature.AutoCombat.camera(mc,this::setRotation);
+        com.corne.mirage.feature.PotionRun.camera(mc,this::setRotation);
 	}
 
 	@Inject(method = "alignWithEntity", at = @At("TAIL"))

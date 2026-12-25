@@ -66,7 +66,11 @@ public final class Practice {
     private static final Map<Module,Boolean> previous = new HashMap<>();
     private static volatile String last = "";
 
+    private static Object reportedConnection;
+    private static boolean reportedVelocity;
+
     static void tick(Minecraft mc) {
+        if (mc.getConnection() == null) reportedConnection = null;
         String state = "", mine = "", run = "";
         var listener = mc.getConnection();
         if (listener != null && mc.level != null && mc.player != null
@@ -74,6 +78,14 @@ public final class Practice {
                 && address.getPort() == 25576 && address.getAddress() != null && address.getAddress().isLoopbackAddress()) {
             var team = mc.level.getScoreboard().getPlayerTeam("ring_auto");
             if (team != null) {
+                // Only the private Ring plugin advertises this command. Never send settings to remote servers.
+                boolean velocity = Mirage.active(Modules.VELOCITY);
+                if ((reportedConnection != listener || reportedVelocity != velocity)
+                        && listener.getCommands().getRoot().getChild("ringvelocity") != null) {
+                    listener.sendCommand("ringvelocity " + (velocity ? "on" : "off"));
+                    reportedConnection = listener;
+                    reportedVelocity = velocity;
+                }
                 state = team.getPlayerPrefix().getString();
                 String suffix = team.getPlayerSuffix().getString();
                 if (suffix.startsWith("mine/")) mine = suffix;

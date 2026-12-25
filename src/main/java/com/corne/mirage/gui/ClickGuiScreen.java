@@ -1,4 +1,6 @@
 package com.corne.mirage.gui;
+import com.corne.mirage.feature.PotionRun;
+import com.corne.mirage.MouseBind;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -133,6 +135,7 @@ public final class ClickGuiScreen extends Screen {
 	// Theme hex field (in the Theme module's box): focused = capturing typed hex digits into hexBuffer.
 	private static boolean hexFocused;
 	private static String hexBuffer = "";
+	private final ThemePicker picker=new ThemePicker();
 
 	private final Screen parent;
 
@@ -219,10 +222,12 @@ public final class ClickGuiScreen extends Screen {
 		AIM_WEAPON,
 		AIM_ALLIES,
 		AIM_HOLD,
-		ANCHOR_TOTEM, ANCHOR_RETURN, REACH_COMBO, REACH_SPRINT, HB_INVISIBLE, HB_WEAPON, ANCHOR_SAFE, LAST_TOTEM, VELJITTER, PLAYERS, MOBS, TRIAL_SPAWNS, ENTITIES, SPAWNERS, MARK_MOBS, NORMAL_VAULTS, OMINOUS_VAULTS, ALERTS }
+		CART_AUTODRAW, CART_BLAST, XBOW_BLAST, CART_DEADLY, CART_RESTOCK, XBOW_RESTOCK, ANCHOR_TOTEM, ANCHOR_RETURN, REACH_COMBO, REACH_SPRINT, HB_INVISIBLE, HB_WEAPON, ANCHOR_SAFE, LAST_TOTEM, VELJITTER, PLAYERS, MOBS, TRIAL_SPAWNS, ENTITIES, SPAWNERS, MARK_MOBS, NORMAL_VAULTS, OMINOUS_VAULTS, ALERTS }
 
 	private static List<Toggle> togglesFor(Module m) {
-		if (m == Modules.AUTO_ANCHOR) return List.of(Toggle.ANCHOR_SAFE,Toggle.ANCHOR_TOTEM,Toggle.ANCHOR_RETURN);
+		if (m == Modules.AUTO_CART) return List.of(Toggle.CART_RESTOCK,Toggle.CART_BLAST,Toggle.CART_DEADLY,Toggle.CART_AUTODRAW);
+        if (m == Modules.AUTO_XBOW) return List.of(Toggle.XBOW_RESTOCK,Toggle.XBOW_BLAST);
+        if (m == Modules.AUTO_ANCHOR) return List.of(Toggle.ANCHOR_SAFE,Toggle.ANCHOR_TOTEM,Toggle.ANCHOR_RETURN);
 		if (m == Modules.HITBOX) return List.of(Toggle.HB_INVISIBLE,Toggle.PLAYERS,Toggle.MOBS,Toggle.TRIAL_SPAWNS,Toggle.ENTITIES,Toggle.HB_WEAPON);
 		if (m == Modules.REACH) return List.of(Toggle.REACH_COMBO,Toggle.REACH_SPRINT);
 		if (m == Modules.AUTO_LOG) return List.of(Toggle.LAST_TOTEM);
@@ -350,7 +355,7 @@ public final class ClickGuiScreen extends Screen {
 		boolean side=MirageConfig.anarchy && !themeBox;
 		int header=side?0:TITLE_H;
 		int h = themeBox
-				? TITLE_H + ROW_H + 30 // hex field + hint
+				? TITLE_H + ROW_H + ThemePicker.HEIGHT
 				: header + sliders.size() * SLIDER_H + toggles.size() * ROW_H + ROW_H; // + bind row
 
 		// Drop the box BELOW its own panel, not beside it — the panels sit in a top row, so to the right it
@@ -387,7 +392,7 @@ public final class ClickGuiScreen extends Screen {
 
 		if (themeBox) {
 			out.add(new Elem(Kind.STYLE,bx,by+TITLE_H,BOX_W,ROW_H));
-			Elem hex = new Elem(Kind.HEX, bx, by + TITLE_H + ROW_H, BOX_W, 30);
+			Elem hex = new Elem(Kind.HEX, bx, by + TITLE_H + ROW_H, BOX_W, ThemePicker.HEIGHT);
 			hex.module = m;
 			out.add(hex);
 			return;
@@ -421,7 +426,11 @@ public final class ClickGuiScreen extends Screen {
 
 	private static String toggleLabel(Elem e) {
 		return switch (e.toggle) {
-			case ANCHOR_TOTEM -> "Use totem";
+			case CART_AUTODRAW -> "Autodraw Min";
+			case CART_BLAST, XBOW_BLAST -> "Equip Blast Prot";
+            case CART_DEADLY -> "Cancel when deadly";
+            case CART_RESTOCK, XBOW_RESTOCK -> "Restock cart";
+            case ANCHOR_TOTEM -> "Use totem";
 			case ANCHOR_RETURN -> "Back to anchor";
 			case REACH_COMBO -> "Combo";
 			case REACH_SPRINT -> "Only sprinting";
@@ -460,7 +469,13 @@ public final class ClickGuiScreen extends Screen {
 	private static boolean toggleState(Elem e) {
 		MirageConfig.TargetMask m = MirageConfig.targetsFor(e.module);
 		return switch (e.toggle) {
-			case ANCHOR_TOTEM -> MirageConfig.anchorTotem;
+			case CART_AUTODRAW -> MirageConfig.cartAutodrawMin;
+			case CART_BLAST -> MirageConfig.cartBlastProt;
+            case XBOW_BLAST -> MirageConfig.xbowBlastProt;
+            case CART_DEADLY -> MirageConfig.cartCancelDeadly;
+            case CART_RESTOCK -> MirageConfig.cartRestock;
+            case XBOW_RESTOCK -> MirageConfig.xbowRestock;
+            case ANCHOR_TOTEM -> MirageConfig.anchorTotem;
 			case ANCHOR_RETURN -> MirageConfig.anchorReturn;
 			case REACH_COMBO -> MirageConfig.reachCombo;
 			case REACH_SPRINT -> MirageConfig.reachSprint;
@@ -500,7 +515,13 @@ public final class ClickGuiScreen extends Screen {
 		MirageConfig.TargetMask m = MirageConfig.targetsFor(e.module);
 		boolean on = !toggleState(e);
 		switch (e.toggle) {
-			case ANCHOR_TOTEM -> MirageConfig.anchorTotem = on;
+			case CART_AUTODRAW -> MirageConfig.cartAutodrawMin=on;
+			case CART_BLAST -> MirageConfig.cartBlastProt=on;
+            case XBOW_BLAST -> MirageConfig.xbowBlastProt=on;
+            case CART_DEADLY -> MirageConfig.cartCancelDeadly=on;
+            case CART_RESTOCK -> MirageConfig.cartRestock=on;
+            case XBOW_RESTOCK -> MirageConfig.xbowRestock=on;
+            case ANCHOR_TOTEM -> MirageConfig.anchorTotem = on;
 			case ANCHOR_RETURN -> MirageConfig.anchorReturn = on;
 			case REACH_COMBO -> MirageConfig.reachCombo = on;
 			case REACH_SPRINT -> MirageConfig.reachSprint = on;
@@ -670,7 +691,7 @@ public final class ClickGuiScreen extends Screen {
 					drawSwitch(g, e.x + e.w - 22, e.y + 3, on,e.module.id+":"+e.toggle);
 				}
 				case BIND -> drawBind(g, font, e, e.hit(mouseX, mouseY));
-				case HEX -> drawHex(g, font, e);
+				case HEX -> drawHex(g, font, e, mouseX, mouseY);
 				case BOXCLOSE -> g.text(font, "✕", e.x + 3, e.y + 4, TEXT_OFF, false);
 				default -> { }
 			}
@@ -904,9 +925,11 @@ public final class ClickGuiScreen extends Screen {
 		boolean hover = mouseX >= x && mouseX < x + w && mouseY >= y && mouseY < y + h;
 		boolean open = m == settingsFor;
 		if(MirageConfig.anarchy){
-			float amount=SwitchFeedback.position(m,m.enabled && !isTheme?1:0);
+			boolean trade=m==Modules.VILLAGER || Modules.potionAction(m);
+            float amount=trade?0:SwitchFeedback.position(m,m.enabled && !isTheme?1:0);
 			if(amount>0)g.fill(x,y,x+w,y+h,mix(0x00101018,darken(ACCENT,hover?.95:.80),amount));
-			modernRow(g,x,y,w,h,m.name,false,amount==0 && (hover || open),Modules.locked(m)?TEXT_OFF:TEXT_ON);
+			modernRow(g,x,y,trade?w-17:w,h,m.name,false,amount==0 && (hover || open),Modules.locked(m)?TEXT_OFF:TEXT_ON);
+            if(trade)TradeIcons.action(g,x+w-16,y+(h-10)/2,m==Modules.VILLAGER?VillageScreen.working():PotionRun.running(m),hover);
 			return;
 		}
 		if (!isTheme && m.enabled) {
@@ -941,7 +964,9 @@ public final class ClickGuiScreen extends Screen {
 			int sw = 16, sx = x + w - 20, sy = y + 3;
 			g.fill(sx - 1, sy - 1, sx + sw + 1, sy + 9, TRACK_EDGE);
 			g.fill(sx, sy, sx + sw, sy + 8, 0xFF000000 | (MirageConfig.themeColor & 0xFFFFFF));
-		} else {
+		} else if(m==Modules.VILLAGER || Modules.potionAction(m)){
+            drawTradeButton(g,x+w-23,y+3,m==Modules.VILLAGER?VillageScreen.working():PotionRun.running(m),hover);
+        } else {
 			drawSwitch(g, x + w - 23, y + 3, m.enabled,m);
 		}
 	}
@@ -970,7 +995,7 @@ public final class ClickGuiScreen extends Screen {
 
 	private void drawBind(GuiGraphicsExtractor g, Font font, Elem e, boolean hover) {
 		boolean capturing = bindingModule == e.module;
-		String label = capturing ? "Press key" : e.module.key < 0 ? "None" : keyName(e.module.key);
+		String label = capturing ? "Key / mouse" : e.module.key < 0 ? "None" : keyName(e.module.key);
 		if(MirageConfig.anarchy){
 			modernRow(g,e.x+1,e.y,e.w-2,e.h,capturing?label:"Bind: "+label,capturing,hover,TEXT_ON);
 			return;
@@ -986,19 +1011,25 @@ public final class ClickGuiScreen extends Screen {
 		g.text(font, ui(label), x + (cap - font.width(ui(label))) / 2, y + 2, capturing ? TEXT_ON : TEXT_DIMON, false);
 	}
 
-	/** The Theme box: a hex field (click + type 6 digits) and a live colour swatch. */
-	private void drawHex(GuiGraphicsExtractor g, Font font, Elem e) {
+	private void drawHex(GuiGraphicsExtractor g, Font font, Elem e,int mx,int my) {
 		int theme = MirageConfig.themeColor & 0xFFFFFF;
+		picker.sync(theme);
+		picker.draw(g,e.x,e.y);
 		String shown = hexFocused ? hexBuffer : String.format(Locale.ROOT, "%06X", theme);
-		int fx = e.x + 6, fy = e.y + 4, fh = 12;
-		int sw = 14;                        // swatch size
-		int sx = e.x + e.w - 6 - sw;        // swatch on the right
-		int fw = sx - 4 - fx;               // field fills the space left of the swatch
-		g.fill(fx, fy, fx + fw, fy + fh, hexFocused ? BIND_ACTIVE : BIND_BG);
-		g.text(font, ui("#" + shown + (hexFocused ? "_" : "")), fx + 4, fy + 2, hexFocused ? ACCENT : TEXT_LABEL, false);
-		g.fill(sx - 1, fy - 1, sx + sw + 1, fy + fh + 1, TRACK_EDGE);
-		g.fill(sx, fy, sx + sw, fy + fh, 0xFF000000 | theme);
-		g.text(font, ui("Type or paste 6 digits"), e.x + 6, fy + fh + 4, TEXT_OFF, false);
+		int x=e.x+6,y=e.y+ThemePicker.FIELD_Y,right=e.x+e.w-6,reset=e.x+ThemePicker.RESET_X;
+		int bottom=y+ThemePicker.FIELD_H;
+		g.fill(x-1,y-1,reset-4,bottom+1,hexFocused?TEXT_DIMON:TRACK_EDGE);
+		g.fill(x,y,reset-5,bottom,0xff21212b);
+		g.text(font,ui("#"+shown+(hexFocused?"_":"")),x+4,y+3,TEXT_ON,false);
+		boolean hover=mx>=reset && mx<right && my>=y && my<bottom;
+		g.fill(reset,y,right,bottom,hover?0xff45455a:0xff30303e);
+		g.text(font,ui("Reset"),(reset+right-font.width(ui("Reset")))/2,y+3,TEXT_ON,false);
+	}
+
+	private void updatePicker(double mx,double my){
+		MirageConfig.themeColor=picker.move(mx,my);
+		MirageConfig.applyTheme();
+		refreshTheme();
 	}
 
 	private static int mix(int a,int b,float t){
@@ -1022,12 +1053,25 @@ public final class ClickGuiScreen extends Screen {
 	}
 
 	static void thumb(GuiGraphicsExtractor g,int x,int y){
-		g.fill(x,y,x+7,y+8,0xff747887);
-		g.fill(x,y,x+7,y+6,0xffe6e8ed);
-		g.fill(x,y,x+7,y+1,0xffffffff);
-		g.fill(x,y+1,x+1,y+6,0xfff9faff);
-		g.fill(x+6,y+1,x+7,y+6,0xffbdc1ce);
+		raisedFace(g,x,y,7);
 		g.fill(x+3,y+2,x+4,y+5,0xffa4a8b7);
+	}
+
+	private static void raisedFace(GuiGraphicsExtractor g,int x,int y,int width){
+		g.fill(x,y,x+width,y+8,0xff747887);
+		g.fill(x,y,x+width,y+6,0xffe6e8ed);
+		g.fill(x,y,x+width,y+1,0xffffffff);
+		g.fill(x,y+1,x+1,y+6,0xfff9faff);
+		g.fill(x+width-1,y+1,x+width,y+6,0xffbdc1ce);
+	}
+
+	private static void drawTradeButton(GuiGraphicsExtractor g,int x,int y,boolean stop,boolean hover){
+		g.fill(x-1,y-1,x+17,y+9,TRACK_EDGE);
+		raisedFace(g,x,y,16);
+		int ink=stop?0xff963441:SWITCH_OFF;
+		if(hover)ink=stop?0xffcd223b:0xff11111a;
+		if(stop)g.fill(x+6,y+1,x+10,y+5,ink);
+		else for(int i=0;i<3;i++)g.fill(x+6,y+1+i,x+7+i*2,y+6-i,ink);
 	}
 
 	private void drawSlider(GuiGraphicsExtractor g, Font font, SliderId s, int x, int y, int w, int h) {
@@ -1054,7 +1098,8 @@ public final class ClickGuiScreen extends Screen {
 		g.fill(hx, trackY - 2, hx + 3, trackY + 5, KNOB);
 	}
 
-	private String keyName(int key) {
+	static String keyName(int key) {
+        if(MouseBind.mouse(key))return MouseBind.label(key);
 		try {
 			return InputConstants.Type.KEYBOARD.getOrCreate(key).getDisplayName().getString();
 		} catch (Throwable t) {
@@ -1067,6 +1112,11 @@ public final class ClickGuiScreen extends Screen {
 	@Override
 	public boolean mouseClicked(MouseButtonEvent event, boolean doubled) {
 		int btn = event.button();
+        if(bindingModule!=null && MouseBind.capture(bindingModule,btn)){
+            bindingModule=null;
+            MirageConfig.save();
+            return true;
+        }
 		if(editing)return btn!=InputConstants.MOUSE_BUTTON_LEFT || editorClick(event.x(),event.y());
 		double mx = event.x()/scale, my = event.y()/scale;
 		int choice=navChoice(mx,my);
@@ -1119,9 +1169,18 @@ public final class ClickGuiScreen extends Screen {
 					}
 					case BOXCLOSE -> { settingsFor = null; bindingModule = null; hexFocused = false; return true; }
 					case HEX -> {
-						if (btn == menuPrimary) {
-							hexFocused = true;
-							hexBuffer = ""; // type a fresh 6-digit hex; the swatch still shows the live colour
+						if(btn!=menuPrimary)return true;
+						hexFocused=false;
+						picker.sync(MirageConfig.themeColor);
+						if(picker.begin(e.x,e.y,mx,my))updatePicker(mx,my);
+						else if(my>=e.y+ThemePicker.FIELD_Y && my<e.y+ThemePicker.FIELD_Y+ThemePicker.FIELD_H){
+							if(mx>=e.x+ThemePicker.RESET_X && mx<e.x+e.w-6){
+								setHex(String.format(Locale.ROOT,"%06X",MirageConfig.DEFAULT_THEME));
+								SwitchFeedback.click();
+							}else if(mx>=e.x+6 && mx<e.x+ThemePicker.RESET_X-5){
+								hexFocused=true;
+								hexBuffer="";
+							}
 						}
 						return true;
 					}
@@ -1190,6 +1249,24 @@ public final class ClickGuiScreen extends Screen {
 				return true;
 			}
 			if ((e.kind != Kind.MODULE && e.kind != Kind.SEED) || !e.hit(mx, my)) continue;
+            if(Modules.potionAction(e.module)){
+                if(btn==menuSecondary)minecraft.gui.setScreen(new PotScreen(this,e.module));
+                else if(btn==menuPrimary){
+                    var slots=e.module==Modules.HP_POT?MirageConfig.pots.hp:MirageConfig.pots.buffs;
+                    if(!PotionRun.running(e.module) && java.util.Arrays.stream(slots).allMatch(v->v==com.corne.mirage.feature.PotPlan.Effect.NONE))
+                        minecraft.gui.setScreen(new PotScreen(this,e.module));
+                    else {onClose();Mirage.toggle(e.module);}
+                }
+                return true;
+            }
+            if(e.module==Modules.VILLAGER && btn==menuPrimary){
+                VillageScreen.quick(minecraft,this);
+                return true;
+            }
+            if(e.module==Modules.VILLAGER && btn==menuSecondary){
+                minecraft.gui.setScreen(new VillageScreen(this));
+                return true;
+            }
 			boolean world = e.kind == Kind.SEED || e.module.category == Category.WORLD;
 			if (world && btn == InputConstants.MOUSE_BUTTON_RIGHT) {
 				if (e.module == Modules.BLOCK_ESP || e.module == Modules.ENTITY_ESP)
@@ -1233,6 +1310,10 @@ public final class ClickGuiScreen extends Screen {
 
 	@Override
 	public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
+		if(picker.dragging() && event.button()==menuPrimary){
+			updatePicker(event.x()/scale,event.y()/scale);
+			return true;
+		}
 		if (freelook) {
 			// camera turn is driven per-frame from SDL relative motion (see applyFreelookMotion), not from here
 			return true;
@@ -1270,6 +1351,11 @@ public final class ClickGuiScreen extends Screen {
 
 	@Override
 	public boolean mouseReleased(MouseButtonEvent event) {
+		if(picker.dragging() && event.button()==menuPrimary){
+			picker.end();
+			MirageConfig.save();
+			return true;
+		}
 		// Freelook is NOT stopped here: SDL can emit a spurious button-up when relative mode engages, which would
 		// end the look on the same frame it began. The per-frame secondaryHeld() poll in extractRenderState ends it.
 		if (freelook && event.button() == menuSecondary) {
@@ -1441,6 +1527,7 @@ public final class ClickGuiScreen extends Screen {
 
 	@Override
 	public void onClose() {
+		picker.end();
 		stopFreelook();
 		bindingModule = null;
 		hexFocused = false;

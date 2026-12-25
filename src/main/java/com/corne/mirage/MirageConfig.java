@@ -80,6 +80,55 @@ public final class MirageConfig {
 	public static volatile int pingDelayMs = DEFAULT_PING_MS;
 	public static final int DEFAULT_TOTEM_HEARTS = 5;
 	public static final int DEFAULT_EAT_AT = 14, DEFAULT_RECONNECT_SECONDS = 5;
+    public record TradeGoal(String id,int level,int price,boolean exact,boolean completed){
+        public TradeGoal(String id,int level,int price,boolean exact){this(id,level,price,exact,false);}
+        public TradeGoal checked(boolean value){return new TradeGoal(id,level,price,exact,value);}
+        public boolean accepts(int cost){return cost>0 && (exact?cost==price:cost<=price);}
+    }
+    public static final int DEFAULT_TRADE_PRICE=21;
+    public static final java.util.List<TradeGoal> BOOK_PRESET=java.util.List.of(
+        new TradeGoal("enchant:minecraft:feather_falling",4,DEFAULT_TRADE_PRICE,false),
+        new TradeGoal("enchant:minecraft:sharpness",5,DEFAULT_TRADE_PRICE,false),
+        new TradeGoal("enchant:minecraft:protection",4,DEFAULT_TRADE_PRICE,false));
+    public static java.util.List<TradeGoal> tradeGoals=BOOK_PRESET;
+    public record TradePreset(String name,java.util.List<TradeGoal> goals,boolean auto,boolean noFocus,boolean autoDelete,int icon){
+        public TradePreset { goals=java.util.List.copyOf(goals); }
+    }
+    private static final TradePreset DEFAULT_BOOKS=new TradePreset("Three books",BOOK_PRESET,false,false,false,0);
+    public static final java.util.List<TradePreset> tradePresets=new java.util.ArrayList<>(java.util.List.of(DEFAULT_BOOKS));
+    private static java.util.List<TradeGoal> readGoals(Properties p,String prefix){
+        var goals=new java.util.ArrayList<TradeGoal>();
+        for(int i=0;i<5;i++){
+            String suffix=i==0?"":""+i;
+            String id=p.getProperty(prefix+"tradeTarget"+suffix,"");
+            if(id.matches("(item|enchant):[a-z0-9_.-]+:[a-z0-9_./-]+"))
+                goals.add(new TradeGoal(id,clampI(intt(p,prefix+"tradeLevel"+suffix,1),1,255),
+                        clampI(intt(p,prefix+"tradePrice"+suffix,DEFAULT_TRADE_PRICE),1,64),bool(p,prefix+"tradeExact"+suffix,false),bool(p,prefix+"completed"+suffix,false)));
+        }
+        return goals;
+    }
+    private static void writeGoals(Writer w,String prefix,java.util.List<TradeGoal> goals)throws IOException{
+        for(int i=0;i<goals.size();i++){
+            String suffix=i==0?"":""+i;
+            TradeGoal goal=goals.get(i);
+            w.write(prefix+"tradeTarget"+suffix+"="+goal.id()+"\n"+prefix+"tradeLevel"+suffix+"="+goal.level()+"\n");
+            w.write(prefix+"completed"+suffix+"="+goal.completed()+"\n");
+            w.write(prefix+"tradePrice"+suffix+"="+goal.price()+"\n"+prefix+"tradeExact"+suffix+"="+goal.exact()+"\n");
+        }
+    }
+    public static final com.corne.mirage.feature.PotPlan pots=new com.corne.mirage.feature.PotPlan();
+    public static boolean tradeAuto,tradeNoFocus,tradeAutoDelete;
+    public static int activeTradePreset=-1;
+    public static boolean pendingTrades(){return tradeGoals.stream().anyMatch(g->!g.completed());}
+    public static void markTrade(TradeGoal goal,boolean completed){
+        var updated=goal.checked(completed);
+        tradeGoals=tradeGoals.stream().map(g->g.equals(goal)?updated:g).toList();
+        if(activeTradePreset<0 || activeTradePreset>=tradePresets.size())return;
+        var preset=tradePresets.get(activeTradePreset);
+        var entries=preset.goals().stream().map(g->g.checked(false).equals(goal.checked(false))?updated:g).toList();
+        tradePresets.set(activeTradePreset,new TradePreset(preset.name(),entries,preset.auto(),preset.noFocus(),preset.autoDelete(),preset.icon()));
+    }
+
 	public static int eatAt = DEFAULT_EAT_AT, reconnectSeconds = DEFAULT_RECONNECT_SECONDS;
 	public static final int DEFAULT_LOG_HP = 6;
 	public static int logHp = DEFAULT_LOG_HP;
@@ -105,6 +154,8 @@ public final class MirageConfig {
 	public static volatile int drainCooldown = 12;
 	public static volatile int xbowDelay = 2;
 	public static volatile int cartLead = 12;
+    public static volatile boolean cartRestock, xbowRestock, cartCancelDeadly=true;
+    public static volatile boolean cartBlastProt, xbowBlastProt, cartAutodrawMin;
 	public static volatile double blockExtra = 0;
 	public static volatile double hbDistance = 0;
 	public static volatile double hbHeight = 0.1;
@@ -234,6 +285,9 @@ public final class MirageConfig {
 		freecamTenths=10;
 		axeHoldMs = maceHoldMs = DEFAULT_HOLD_MS;
 		pingDelayMs = DEFAULT_PING_MS;
+        tradePresets.clear();tradePresets.add(DEFAULT_BOOKS);
+        pots.read(new Properties());
+        tradeGoals=BOOK_PRESET;tradeAuto=tradeNoFocus=tradeAutoDelete=false;activeTradePreset=-1;
 		eatAt = DEFAULT_EAT_AT;
 		reconnectSeconds = DEFAULT_RECONNECT_SECONDS;
 		logHp = DEFAULT_LOG_HP;
@@ -251,6 +305,9 @@ public final class MirageConfig {
 		drainCooldown = 12;
 		xbowDelay = 2;
 		cartLead = 12;
+        cartRestock=xbowRestock=false;
+        cartBlastProt=xbowBlastProt=cartAutodrawMin=false;
+        cartCancelDeadly=true;
 		blockExtra = 0;
 		hbDistance = 0;
 		hbHeight = 0.1;
@@ -308,7 +365,7 @@ public final class MirageConfig {
 		}
 		for (Module m : Modules.ALL) {
 			String v = p.getProperty("module." + m.id);
-			m.enabled = v != null ? Boolean.parseBoolean(v.trim()) : on.contains(m.id);
+			m.enabled = !Modules.potionAction(m) && (v != null ? Boolean.parseBoolean(v.trim()) : on.contains(m.id));
 			m.key = intt(p, "key." + m.id, -1);
 		}
 		Modules.enforceSafe();
@@ -341,6 +398,26 @@ public final class MirageConfig {
 		axeHoldMs = holdMs(intt(p, "axeHoldMs", DEFAULT_HOLD_MS));
 		maceHoldMs = holdMs(intt(p, "maceHoldMs", DEFAULT_HOLD_MS));
 		pingDelayMs = clampI(intt(p, "pingDelayMs", DEFAULT_PING_MS), MIN_PING_MS, MAX_PING_MS);
+        var goals=readGoals(p,"");
+        int saved=intt(p,"tradePresets",-1);
+        if(saved>=0){
+            tradePresets.clear();
+            for(int i=0;i<Math.min(saved,64);i++){
+                String key="preset."+i+".";
+                String name=p.getProperty(key+"name","").strip();
+                var entries=readGoals(p,key);
+                if(!entries.isEmpty() && !name.isEmpty() && name.length()<=32 && name.chars().noneMatch(Character::isISOControl))
+                    tradePresets.add(new TradePreset(name,entries,bool(p,key+"auto",false),
+                            bool(p,key+"noFocus",false),bool(p,key+"autoDelete",false),intt(p,key+"icon",0)));
+            }
+        }
+        if(!goals.isEmpty() || "0".equals(p.getProperty("tradeCount")))tradeGoals=java.util.List.copyOf(goals);
+        activeTradePreset=intt(p,"activeTradePreset",-1);
+        if(activeTradePreset<0 || activeTradePreset>=tradePresets.size())activeTradePreset=-1;
+        pots.read(p);
+        tradeAutoDelete=bool(p,"tradeAutoDelete",false);
+        tradeAuto=bool(p,"tradeAuto",false);
+        tradeNoFocus=bool(p,"tradeNoFocus",false);
 		eatAt = clampI(intt(p, "eatAt", DEFAULT_EAT_AT), 1, 19);
 		reconnectSeconds = clampI(intt(p, "reconnectSeconds", DEFAULT_RECONNECT_SECONDS), 1, 60);
 		logHp = clampI(intt(p, "logHp", DEFAULT_LOG_HP), 0, 20);
@@ -358,6 +435,12 @@ public final class MirageConfig {
 		drainCooldown = clampI(intt(p,"drainCooldown",12),4,50);
 		xbowDelay = clampI(intt(p,"xbowDelay",2),1,6);
 		cartLead = clampI(intt(p,"cartLead",12),4,20);
+        cartAutodrawMin=bool(p,"cartAutodrawMin",false);
+        cartBlastProt=bool(p,"cartBlastProt",false);
+        xbowBlastProt=bool(p,"xbowBlastProt",false);
+        cartCancelDeadly=bool(p,"cartCancelDeadly",true);
+        cartRestock=bool(p,"cartRestock",false);
+        xbowRestock=bool(p,"xbowRestock",false);
 		blockExtra = clampD(dbl(p,"blockExtra",0),-1.5,1.5);
 		hbDistance = clampD(dbl(p,"hbDistance",0),0,6);
 		hbHeight = clampD(dbl(p,"hbHeight",hitboxExtra),0,0.9);
@@ -462,7 +545,23 @@ public final class MirageConfig {
 				w.write("tapTicks=" + tapTicks + "\n");
 				w.write("triggerRange=" + triggerRange + "\n");
 				w.write("velJitter=" + velJitter + "\n");
-				w.write("eatAt=" + eatAt + "\nreconnectSeconds=" + reconnectSeconds + "\n");
+                w.write(pots.encode());
+                w.write("activeTradePreset="+activeTradePreset+"\ntradeAutoDelete="+tradeAutoDelete+"\n");
+                w.write("tradeAuto="+tradeAuto+"\n");
+                w.write("tradeNoFocus="+tradeNoFocus+"\n");
+                w.write("tradeCount="+tradeGoals.size()+"\n");
+                writeGoals(w,"",tradeGoals);
+                w.write("tradePresets="+tradePresets.size()+"\n");
+                for(int i=0;i<tradePresets.size();i++){
+                    String key="preset."+i+".";
+                    TradePreset preset=tradePresets.get(i);
+                    w.write(key+"name="+preset.name().replace("\\","\\\\")+"\n");
+                    w.write(key+"auto="+preset.auto()+"\n"+key+"noFocus="+preset.noFocus()+"\n");
+                    w.write(key+"autoDelete="+preset.autoDelete()+"\n");
+                    w.write(key+"icon="+preset.icon()+"\n");
+                    writeGoals(w,key,preset.goals());
+                }
+                w.write("eatAt=" + eatAt + "\nreconnectSeconds=" + reconnectSeconds + "\n");
 				w.write("anchorTotem=" + anchorTotem + "\n");
 				w.write("anchorReturn=" + anchorReturn + "\n");
 				w.write("reachCombo=" + reachCombo + "\n");
@@ -477,6 +576,10 @@ public final class MirageConfig {
 				w.write("drainCooldown=" + drainCooldown + "\n");
 				w.write("xbowDelay=" + xbowDelay + "\n");
 				w.write("cartLead=" + cartLead + "\n");
+                w.write("cartAutodrawMin="+cartAutodrawMin+"\n");
+                w.write("cartBlastProt="+cartBlastProt+"\nxbowBlastProt="+xbowBlastProt+"\n");
+                w.write("cartCancelDeadly="+cartCancelDeadly+"\n");
+                w.write("cartRestock="+cartRestock+"\nxbowRestock="+xbowRestock+"\n");
 				w.write("blockExtra=" + blockExtra + "\n");
 				w.write("hbDistance=" + hbDistance + "\n");
 				w.write("hbHeight=" + hbHeight + "\n");

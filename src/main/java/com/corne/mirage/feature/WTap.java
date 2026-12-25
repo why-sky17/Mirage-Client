@@ -27,7 +27,7 @@ public final class WTap {
 				&& (!MirageConfig.tapWeapon || Combat.weapon(player.getMainHandItem()))
 				&& (!MirageConfig.tapAllies || !player.isAlliedTo(target))
 				&& TrialTargets.matches(MirageConfig.tapTargets,target)) {
-			taps.computeIfAbsent(local, ignored -> new Tap()).arm(target.getUUID(), player.tickCount);
+			taps.computeIfAbsent(local, ignored -> new Tap()).arm(target.getUUID(), player.tickCount,AutoPlan.ping(local));
 		}
 	}
 
@@ -52,22 +52,25 @@ public final class WTap {
 
 	public static final class Tap {
 		private UUID target;
-		private int armedAt;
+		private int armedAt,window;
 		private boolean confirmed;
 		private int resumeAt = -1;
 
-		public void arm(UUID id, int tick) {
+		public void arm(UUID id, int tick) { arm(id,tick,0); }
+
+		public void arm(UUID id,int tick,int ping) {
 			if (confirmed) return;
 			target = id;
 			armedAt = tick;
+			window=10+AutoPlan.latencyTicks(ping);
 		}
 
 		public void confirm(UUID id, int tick) {
-			if (id.equals(target) && tick - armedAt <= 10) confirmed = true;
+			if (id.equals(target) && tick - armedAt <= window) confirmed = true;
 		}
 
 		public Input next(Input keys, int tick) {
-			if (!keys.forward() || keys.backward() || keys.shift() || (!confirmed && tick - armedAt > 10)) {
+			if (!keys.forward() || keys.backward() || keys.shift() || (!confirmed && tick - armedAt > window)) {
 				target = null;
 				confirmed = false;
 				resumeAt = -1;

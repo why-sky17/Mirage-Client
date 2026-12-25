@@ -19,12 +19,14 @@ import org.lwjgl.sdl.SDLMouse;
 
 public final class AutoTotem {
 	private static WeakReference<InventoryScreen> lastScreen = new WeakReference<>(null);
+	private static boolean waitForIdle;
 	private static int pending = -1, swapTick;
 	private AutoTotem() {}
 
 	public static void cancel() {
 		pending = -1;
 		lastScreen.clear();
+		waitForIdle = false;
 	}
 
 	// React after vanilla applies the empty slot and state ID. The tick remains a fallback.
@@ -45,6 +47,9 @@ public final class AutoTotem {
 			pending = -1;
 			return;
 		}
+		var keys = player.input.keyPresses;
+		boolean moving = keys.forward() || keys.backward() || keys.left() || keys.right() || keys.jump();
+		if (!moving || mode != TotemMode.FAST) waitForIdle = false;
 		var offhand = player.getOffhandItem();
 		boolean equipped = offhand.is(Items.TOTEM_OF_UNDYING);
 		boolean shouldSwap = shouldSwap(player.getHealth(), MirageConfig.totemHearts, offhand.isEmpty(), equipped);
@@ -54,6 +59,15 @@ public final class AutoTotem {
 				aim(mc, inventory);
 			} else if (mode == TotemMode.FAST && pending >= 0 && lastScreen.get() == inventory) {
 				if (player.tickCount < swapTick) return;
+				// Inventory movement mods can keep controls active even with a screen open.
+				if (moving && shouldSwap) {
+					if (player.tickCount - swapTick < 4) return;
+					pending = -1;
+					waitForIdle = true;
+					inventory.onClose();
+					mc.gui.hud.setOverlayMessage(net.minecraft.network.chat.Component.literal("Fast AutoTotem paused ? Release movement to equip"), false);
+					return;
+				}
 				var slot = menu.getSlot(pending);
 				pending = -1;
 				if (shouldSwap && slot.getItem().is(Items.TOTEM_OF_UNDYING)) {
@@ -65,7 +79,7 @@ public final class AutoTotem {
 			return;
 		}
 		pending = -1;
-		if (screen != null || !shouldSwap || mode == TotemMode.MANUAL) return;
+		if (waitForIdle || screen != null || !shouldSwap || mode == TotemMode.MANUAL) return;
 		int source = nearest(i -> menu.getSlot(i).getItem().is(Items.TOTEM_OF_UNDYING), i -> i);
 		if (source < 0) return;
 		if (mode == TotemMode.INSTANT) {
@@ -86,12 +100,16 @@ public final class AutoTotem {
 	}
 
 	private static int aim(Minecraft mc, InventoryScreen screen) {
-		var window = mc.getWindow();
+		return aim(mc,screen,i -> screen.getMenu().getSlot(i).getItem().is(Items.TOTEM_OF_UNDYING));
+    }
+
+    static int aim(Minecraft mc, InventoryScreen screen, IntPredicate matches) {
+        var window = mc.getWindow();
 		var menu = screen.getMenu();
 		var bounds = (InventoryScreenAccess) screen;
 		double x = mc.mouseHandler.getScaledXPos(window) - bounds.mirage$left() - 8;
 		double y = mc.mouseHandler.getScaledYPos(window) - bounds.mirage$top() - 8;
-		int index = nearest(i -> menu.getSlot(i).getItem().is(Items.TOTEM_OF_UNDYING), i -> {
+		int index = nearest(matches, i -> {
 			var slot = menu.getSlot(i);
 			return (slot.x-x)*(slot.x-x) + (slot.y-y)*(slot.y-y);
 		});

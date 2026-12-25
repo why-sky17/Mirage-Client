@@ -83,6 +83,13 @@ public final class Modules {
 			"Delays keep-alive and transaction replies. Can affect server sync or cause flags.", false);
 	public static final Module WATERMARK = new Module("watermark", "Watermark", Category.MISC, false, null, true);
 	public static final Module ARRAYLIST = new Module("arraylist", "ArrayList", Category.MISC, false, null, true);
+    public static final Module HP_POT = new Module("hppot","HPPot",Category.PLAYER,true,
+            "Load healing splash potions once. Right click for slots, throw mode and key.",false);
+    public static final Module BUFF_POT = new Module("buffpot","BuffPot",Category.PLAYER,true,
+            "Throw your selected splash buffs once. Right click to assign slots and a key.",false);
+    public static boolean potionAction(Module m){return m==HP_POT || m==BUFF_POT;}
+    public static final Module VILLAGER = new Module("villagercyclestop","TradingBot",Category.PLAYER,true,
+            "Watch trades. Right click to choose a target or start a nearby librarian cycle.",false);
 	public static final Module AUTO_EAT = new Module("autoeat", "AutoEat", Category.PLAYER, true,
 			"Eat regular food from your hotbar or inventory at the chosen hunger level. Skips golden apples and special foods.", false);
 	public static final Module AUTO_RECONNECT = new Module("autoreconnect", "AutoReconnect", Category.PLAYER, false,
@@ -101,7 +108,7 @@ public final class Modules {
 	public static final Module ARMOR_ALERT = new Module("armoralert", "ArmorAlert", Category.RENDER, false, null, false);
 
 	// SAFE is a preference preset. Allowed actions may still be visible to a server.
-	private static final List<Module> SAFE_LOCKS = List.of(REACH, HITBOX, VELOCITY, PINGSPOOF);
+	private static final List<Module> SAFE_LOCKS = List.of(REACH, HITBOX, VELOCITY, PINGSPOOF, TRIGGERBOT);
 
 	public static boolean locked(Module m) {
 		return SAFE.enabled && SAFE_LOCKS.contains(m);
@@ -112,7 +119,7 @@ public final class Modules {
 	}
 
 	public static boolean toggle(Module m) {
-		if (locked(m)) return false;
+		if (locked(m) || potionAction(m)) return false;
 		m.enabled = !m.enabled;
 		if (m == SAFE) enforceSafe();
 		return true;
@@ -124,7 +131,7 @@ public final class Modules {
 			CHAMS, ESP, TRACERS, TRIAL, ANTIINVIS, FREECAM,
 			FULLBRIGHT, NOHURTCAM, NOBOB, SHIELD_BAR, ARMOR_ALERT,
 			SAFE, SPRINT, HIT_EFFECTS, KILL_EFFECTS,
-			SEEDRAY, STRUCTURES, BLOCK_ESP, ENTITY_ESP, WATERMARK, ARRAYLIST, AUTO_EAT, AUTO_LOG, AUTO_RECONNECT, LOGOUT, PINGSPOOF, THEME);
+			SEEDRAY, STRUCTURES, BLOCK_ESP, ENTITY_ESP, WATERMARK, ARRAYLIST, VILLAGER, HP_POT, BUFF_POT, AUTO_EAT, AUTO_LOG, AUTO_RECONNECT, LOGOUT, PINGSPOOF, THEME);
 
 	public static void disableAll() {
 		for (Module m : ALL) {

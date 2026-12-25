@@ -7,7 +7,7 @@ import os, json, sys, subprocess as sp, zipfile, urllib.request as url, shutil, 
 
 root = Path(__file__).resolve().parent
 os.chdir(root)
-version = "0.9.2.5-beta"
+version = "0.9.3-beta"
 meta = Path(os.environ["APPDATA"]) / "ModrinthApp/meta"
 jdk = Path(os.environ["JAVA_HOME"]) / "bin"
 cache = Path.home() / ".gradle/caches/modules-2/files-2.1"
@@ -24,6 +24,8 @@ def adapt(s, name, v):
         "InputConstants.isKeyDown(": "InputConstants.isKeyDown(net.minecraft.client.Minecraft.getInstance().getWindow(), ",
         "var animation = p.getMainHandItem().getAttackAnimation();": "",
         "MAIN_HAND, animation, false": "MAIN_HAND",
+        "var animation = player.getOffhandItem().getAttackAnimation();": "",
+        "OFF_HAND, animation, false": "OFF_HAND",
         "import org.lwjgl.sdl.SDLMouse;": "",
         "SDLMouse.SDL_WarpMouseInWindow": "org.lwjgl.glfw.GLFW.glfwSetCursorPos",
         "resyncMousePosition()": "setIgnoreFirstMove()",
@@ -232,6 +234,8 @@ def older_renderer(s, name, v):
     if v == "1.21.11":
         for a, b in {
             "renderer.state.level.": "renderer.state.",
+            '"extractRenderState", "mirage$tradeBanner"': '"render", "mirage$tradeBanner"',
+            'method="extractRenderState"': 'method="render"',
             "GuiGraphicsExtractor": "GuiGraphics",
             "extractRenderState(": "render(",
             "extractBackground(": "renderBackground(",
@@ -444,6 +448,9 @@ def intermediary_test(s):
             "EntityHitboxDebugRenderer": "net.minecraft.client.renderer.debug.DebugRenderer$SimpleDebugRenderer",
             "AbstractContainerScreen": "net.minecraft.client.gui.screens.inventory.MenuAccess",
         }
+        if owner.endswith(".AbstractContainerScreen"):
+            if m[2]=="onClose": owner="net.minecraft.client.gui.screens.Screen"
+            if m[2]=="render": owner="net.minecraft.client.gui.components.Renderable"
         names = methods.get((owner, m[2])) or methods.get((base.get(owner.split(".")[-1],""), m[2]), {m[2]})
         return "check(cl, " + m[1] + ', "' + "|".join(sorted(names)) + '"'
 
@@ -491,7 +498,7 @@ def verify(v, d, jar, fab, ver):
         )
     report = (d / "test.log").read_text(errors="replace")
     print(v, report[-200:])
-    expected = 94 if v == "26.3" else 96
+    expected = 112 if v == "26.3" else 114
     if rc or f"MIXIN CHECK: {expected} passed, 0 failed" not in report:
         raise RuntimeError(d / "test.log")
 

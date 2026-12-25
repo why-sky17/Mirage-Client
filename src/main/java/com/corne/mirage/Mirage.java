@@ -16,6 +16,7 @@ import com.corne.mirage.gui.ClickGuiScreen;
 import com.corne.mirage.hud.MirageHud;
 import com.corne.mirage.module.Module;
 import com.corne.mirage.module.Modules;
+import com.corne.mirage.feature.PotionRun;
 import com.corne.mirage.scanner.SkybaseClient;
 
 import com.mojang.blaze3d.platform.InputConstants;
@@ -78,12 +79,16 @@ public final class Mirage implements ClientModInitializer {
 	private boolean emergencyHeld;
 
 	public static void emergency() {
+		MouseBind.drain();
 		Practice.emergency();
 		Modules.disableAll();
 		AutoReconnect.cancel();
 		AutoEat.tick(Minecraft.getInstance());
 		pingListener = null;
+		PotionRun.cancel();
 		com.corne.mirage.feature.AutoTotem.cancel();
+        com.corne.mirage.feature.CartRestock.cancel();
+        com.corne.mirage.feature.CartArmor.tick(Minecraft.getInstance());
 		com.corne.mirage.feature.AutoCombat.cancel();
 		Combat.updateAxe(Minecraft.getInstance());
 		BreachSwap.tick(Minecraft.getInstance());
@@ -95,6 +100,7 @@ public final class Mirage implements ClientModInitializer {
 	}
 
 	public static void toggle(Module m) {
+		if(Modules.potionAction(m)){PotionRun.play(m);return;}
 		if (!Modules.toggle(m)) return;
 		com.corne.mirage.gui.SwitchFeedback.toggle(m,m.enabled);
 		if (m == Modules.SAFE && m.enabled) pingListener = null;
@@ -118,7 +124,13 @@ public final class Mirage implements ClientModInitializer {
 
 		ClientTickEvents.START_CLIENT_TICK.register(Combat::updateAxe);
 		ClientTickEvents.START_CLIENT_TICK.register(BreachSwap::tick);
-		ClientTickEvents.END_CLIENT_TICK.register(this::tick);
+		ClientTickEvents.START_CLIENT_TICK.register(mc -> {
+            boolean blocked=emergencyKey.isDown() || menuKey.isDown();
+            if(!blocked)PotionRun.input(mc);
+            boolean reserved=blocked || PotionRun.busy();
+            com.corne.mirage.feature.AutoCombat.input(mc,reserved || com.corne.mirage.feature.VillagerCycle.running());
+        });
+        ClientTickEvents.END_CLIENT_TICK.register(this::tick);
 		net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents.CLIENT_STOPPING.register(mc -> SkybaseClient.reset());
 
 		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(MOD_ID, "overlay"),
@@ -153,6 +165,7 @@ public final class Mirage implements ClientModInitializer {
 
 	private void tick(Minecraft mc) {
 		Practice.tick(mc);
+        com.corne.mirage.feature.VillagerCycle.tick(mc);
 		boolean pressed = false;
 		while (emergencyKey.consumeClick()) pressed = true;
 		var key = ((com.corne.mirage.mixin.KeyMappingAccessor)(Object) emergencyKey).mirage$key();
@@ -168,18 +181,21 @@ public final class Mirage implements ClientModInitializer {
 			mc.gui.setScreen(new ClickGuiScreen(null));
 		}
 		// Per-module quick-toggle binds — only when no screen owns the keyboard (not in the GUI, chat, etc).
-		if (!held && mc.gui.screen() == null) {
-			pollModuleBinds();
+		int clicks=MouseBind.drain();
+		if (!held && mc.gui.screen() == null && mc.isWindowActive()) {
+			pollModuleBinds(clicks);
 		}
 		// Classify trial spawns before AimAssist reads this tick's targets, including after a bind change.
 		com.corne.mirage.render.WorldHighlights.tick(mc);
 		SkybaseClient.tick(mc);
 		warnMissingSeed(mc);
 		KillEffects.tick(mc);
-		if (AutoLog.tick(mc)) return;
+		if (AutoLog.tick(mc)){PotionRun.cancel();return;}
+		PotionRun.tick(mc);
 		AutoReconnect.tick(mc);
-		AutoEat.tick(mc);
-		com.corne.mirage.feature.AutoCombat.tick();
+		if(!PotionRun.busy())AutoEat.tick(mc);
+		com.corne.mirage.feature.CartArmor.tick(mc);
+        if(mc.player==null || mc.level==null)com.corne.mirage.feature.CartRestock.cancel();
 		if (mc.level == null || mc.player == null) {
 			Freecam.off(); // never leave the camera detached across a disconnect
 			return;
@@ -193,23 +209,28 @@ public final class Mirage implements ClientModInitializer {
 			Freecam.sync(mc);
 			// TriggerBot is gated — it does nothing unless the layer is active. (The render cheats are
 			// submitted per frame from LevelRendererMixin, not here, so they track entities smoothly.)
-			if (cheatsActive()) {
+			if (cheatsActive() && !PotionRun.busy()) {
 				Combat.tick(mc);
 			}
+            if(!PotionRun.busy())com.corne.mirage.feature.CartRestock.tick(mc);
 		} catch (Throwable t) {
 			LOG.error("Mirage: tick failed", t);
 		}
 	}
 
 	/** Edge-detected poll of each module's optional quick-toggle key: a rising edge flips {@code enabled}. */
-	private void pollModuleBinds() {
+	private void pollModuleBinds(int clicks) {
 		for (Module m : Modules.ALL) {
 			int key = m.key;
 			if (key < 0) {
 				m.keyWasDown = false;
 				continue;
 			}
-			boolean down = InputConstants.isKeyDown(key);
+			if(MouseBind.mouse(key)){
+                if(MouseBind.pressed(clicks,key) && (m==Modules.SAFE || key!=Modules.SAFE.key))toggle(m);
+                continue;
+            }
+            boolean down = InputConstants.isKeyDown(key);
 			if (down && !m.keyWasDown && (m == Modules.SAFE || key != Modules.SAFE.key)) {
 				toggle(m);
 			}
